@@ -522,7 +522,7 @@ body.drag-active::before {
     padding: 2px 8px;
     background-color: var(--color-bg-secondary);
     border-radius: var(--radius-sm);
-    font-size: 12px;
+    font-size: 13px;
     color: var(--color-text);
     font-weight: var(--font-weight-normal);
 }
