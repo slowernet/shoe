@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { cleanupBoards } from './helpers.js'
+import { cleanupBoards, readCards } from './helpers.js'
 import { createSampleBoard, openBoard, setGroup, openCard, field } from './board-helpers.js'
 
 test.beforeEach(async ({ page }) => { await page.goto('/') })
@@ -114,4 +114,30 @@ test('MicroModal is not loaded', async ({ page }) => {
     const id = await createSampleBoard(page)
     await openBoard(page, id)
     expect(await page.evaluate(() => typeof window.MicroModal)).toBe('undefined')
+})
+
+test('Escape saves text being edited in the card before closing it', async ({ page }) => {
+    const id = await openSampleCard(page)
+    await page.locator('#cardDescription').fill('Edited then escaped')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#cardDrawer')).toBeHidden()
+    await expect.poll(async () => (await readCards(page, id)).find(c => c.id === 'r01').description).toBe('Edited then escaped')
+})
+
+test('Cancel buttons stay usable while offline', async ({ page }) => {
+    await openSampleCard(page)
+    await page.keyboard.press('Escape')
+    await openMenuItem(page, 'Add a property...')
+    await expect(page.locator('#propertyNameDrawer')).toBeVisible()
+    await page.evaluate(() => window.app.setOnline(false))
+    await expect(page.locator('#cancelPropertyNameBtn')).toBeEnabled()
+    await expect(page.locator('#importCancelBtn')).toBeEnabled()
+    await page.evaluate(() => window.app.setOnline(true))
+})
+
+test('card drawer leaves room for the overlay on narrow screens', async ({ page }) => {
+    await page.setViewportSize({ width: 760, height: 800 })
+    await openSampleCard(page)
+    const card = await box(page)('#cardDrawer')
+    expect(Math.abs(card.width - 760 * 0.92)).toBeLessThanOrEqual(1)
 })

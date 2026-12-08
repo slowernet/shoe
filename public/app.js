@@ -130,7 +130,7 @@ class KanbanApp {
         const blocked = !this.canWrite()
         document.body.classList.toggle('offline', blocked)
         qsa('.drawer input, .drawer textarea, .drawer select, .drawer button').forEach(control => {
-            if (control.matches('.close-btn')) return
+            if (control.matches('.close-btn, .drawer-cancel')) return
             if (blocked && !control.disabled) {
                 control.disabled = true
                 control.dataset.offlineDisabled = 'true'
@@ -356,7 +356,10 @@ class KanbanApp {
         Object.entries(closeButtons).forEach(([drawer, button]) => { qs(button).onclick = () => this.closeDrawer(drawer) })
         qs('#drawerOverlay').onclick = () => this.closeTopDrawer()
         document.addEventListener('keydown', e => {
-            if (e.key === 'Escape' && this.drawerStack.length) this.closeTopDrawer()
+            if (e.key !== 'Escape' || !this.drawerStack.length) return
+            // Blur first so a text field being edited fires its change (save) before the drawer closes
+            document.activeElement?.blur?.()
+            this.closeTopDrawer()
         })
     }
 
