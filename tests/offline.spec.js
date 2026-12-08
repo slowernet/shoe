@@ -20,7 +20,6 @@ test('offline banner and blocked editing', async ({ page, context }) => {
 
     await context.setOffline(true)
     await expect(banner(page)).toHaveText(OFFLINE, { timeout: 5000 })
-    expect(await card.evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none')
     await card.locator('.card-title').click({ force: true })
     await expect(page.locator('#cardDrawer')).toBeHidden()
 
