@@ -453,9 +453,8 @@ body.drag-active::before {
 
 /* The copy that follows the cursor while dragging; `rotate` composes with Sortable's inline transform */
 .card-dragging {
-    rotate: 2deg;
+    rotate: 2.5deg;
     transform-origin: 50% 10% !important;
-    cursor: grabbing;
     opacity: 1 !important;
     transition: none;
     box-shadow: 0 12px 28px var(--color-shadow-md);
