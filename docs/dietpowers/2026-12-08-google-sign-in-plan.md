@@ -15,7 +15,7 @@ Copied verbatim from the spec's Constraints section.
 - Firebase JS SDK **13.4.0** from gstatic, ES modules, no build step: `https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js`, `.../firebase-firestore.js`, `.../firebase-auth.js`.
 - Sign-in uses `signInWithPopup(auth, new GoogleAuthProvider())`. No redirect flow; `authDomain` stays `shoe-slowernet.firebaseapp.com`.
 - Emails are compared lowercased everywhere (client writes and rules).
-- Board document fields added: `name` (string), `ownerEmail` (lowercased string), `memberEmails` (array of lowercased strings, always containing `ownerEmail`). Default name: `Board from <date>`, the board's creation date formatted with `toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })` (for example `Board from Dec 8, 2026`). A board without a stored `name` displays that text computed from its `createdAt`, or `Untitled board` if it has no `createdAt`.
+- Board document fields added: `name` (string), `ownerEmail` (lowercased string), `memberEmails` (array of lowercased strings, always containing `ownerEmail`). Default name: `Untitled - YYYY-MM-DD HH:MM`, from the board's creation time in the creator's local timezone, 24-hour, zero-padded (for example `Untitled - 2026-12-08 17:32`). A board without a stored `name` displays that text computed from its `createdAt`, or `Untitled` if it has no `createdAt`.
 - Roles: owner (everything, including invite, remove, delete board) and editors (everything except changing `ownerEmail` or `memberEmails`, and deleting the board). Ownership transfer is out of scope.
 - An email is valid if, after trimming, it contains exactly one `@` with at least one character on each side.
 - Tests: `firebase-admin` as a dev dependency in `tests/package.json`; the service-account key lives at `.secrets/service-account.json` (gitignored, mode 600, never committed, never deployed: Hosting serves only `public/`); tests use `GOOGLE_APPLICATION_CREDENTIALS` if it is set, otherwise that path.
@@ -97,7 +97,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 - `tests/auth-setup.spec.js`:
     - `custom-token users carry a verified email` (above). Fails if `testToken` creates users without `emailVerified` or without an email.
     - `auth.js reports the signed-in user lowercased`: after `signInAs(page, USERS.owner)`, `onUserChange` delivers `{ email: USERS.owner }` and `currentEmail()` returns it; after `signOut()`, the callback gets `null`. Fails if `onUserChange` does not lowercase or does not report sign-out.
-    - `admin helpers write ownership fields`: `createTestBoard(page)` then `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, `name: defaultBoardName(<creation date>)` (for example `Board from Dec 8, 2026`); `createTestBoard(page, { owner: null })` shows none of the three. Fails if the helper omits or always writes them.
+    - `admin helpers write ownership fields`: `createTestBoard(page)` then `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, `name: defaultBoardName(<creation date>)` (for example `Untitled - 2026-12-08 17:32`); `createTestBoard(page, { owner: null })` shows none of the three. Fails if the helper omits or always writes them.
 - Command: `npm --prefix tests test -- auth-setup.spec.js rules.spec.js store-setup.spec.js`, then the full suite once.
 
 ### - [ ] Task 2: `store.js` ownership, board list, claim, board read, import update, wider board snapshots
@@ -106,7 +106,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 
 **Interfaces produced (`public/store.js`):**
 - `createBoard(properties, cards = [], ownerEmail)` → boardId; writes `{ version: 1, createdAt, name: defaultBoardName(new Date()), ownerEmail, memberEmails: [ownerEmail], properties }`.
-- `public/utils.js` gains `export const defaultBoardName = date => `Board from ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`` and `export const boardDisplayName = board => board.name || (board.createdAt ? defaultBoardName(board.createdAt) : 'Untitled board')` (`createdAt` as a `Date`); `store.createBoard` imports `defaultBoardName`; tests import the same helper from `/utils.js` inside `page.evaluate` or reimplement the one-line format in `tests/helpers.js`.
+- `public/utils.js` gains `export const defaultBoardName = date => `Untitled - ${YYYY}-${MM}-${DD} ${HH}:${mm}`` (local time, zero-padded, built from `getFullYear`, `getMonth() + 1`, `getDate`, `getHours`, `getMinutes`) and `export const boardDisplayName = board => board.name || (board.createdAt ? defaultBoardName(board.createdAt) : 'Untitled')` (`createdAt` as a `Date`); `store.createBoard` imports `defaultBoardName`; tests import the same helper from `/utils.js` inside `page.evaluate` or reimplement the one-line format in `tests/helpers.js`.
 - `listMyBoards(email)` → Promise of `[{ id, name, ownerEmail, createdAt }]` (`createdAt` as a `Date` or `null`), from `query(collection(db, 'boards'), where('memberEmails', 'array-contains', email))`.
 - `claimBoard(boardId, email)` → Promise; `updateDoc` with `ownerEmail: email` and `memberEmails: [email]` only (unnamed boards use the display fallback).
 - `getBoard(boardId)` → Promise of `{ exists: boolean, data: object | null }` via `getDoc`; rejects with the Firestore error otherwise.
@@ -121,13 +121,13 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 - No UI changes in this task.
 
 **Tests:**
-- `tests/store-setup.spec.js` `createBoard writes all cards`: also asserts the board has `name: defaultBoardName(<creation date>)` (for example `Board from Dec 8, 2026`), `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]` (page signed in with `signInAs` first). Fails if `createBoard` drops the ownership fields.
+- `tests/store-setup.spec.js` `createBoard writes all cards`: also asserts the board has `name: defaultBoardName(<creation date>)` (for example `Untitled - 2026-12-08 17:32`), `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]` (page signed in with `signInAs` first). Fails if `createBoard` drops the ownership fields.
 - `tests/store-sync.spec.js`:
     - Replace `setBoard replaces properties` with `setBoard updates properties and keeps ownership and name`: after the op, properties equal the new set and `name`, `ownerEmail`, `memberEmails` are unchanged. Fails if `setBoard` still uses `batch.set`.
     - `board snapshots report name and membership changes`: subscribe; update `name` via `updateBoard`; `onBoard` fires with the new name; then update `memberEmails`; fires again. Fails if the dedupe compares only `properties`.
     - `listMyBoards returns boards containing the email`: create two boards for `USERS.owner` and one for `USERS.outsider` (Admin helper); `listMyBoards(USERS.owner)` (page signed in as owner) contains both of the owner's ids and not the outsider's id. Fails if the query field or operator is wrong.
     - `getBoard reports existence`: an existing id → `{ exists: true, data }` with `ownerEmail`; a fresh `newBoardId()` → `{ exists: false, data: null }`. Fails if `getBoard` throws or swaps the flags for a missing document.
-    - `claimBoard sets owner and sole member`: ownerless board (Admin helper `owner: null`); `claimBoard(id, USERS.owner)`; `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, `name: defaultBoardName(<creation date>)` (for example `Board from Dec 8, 2026`). Fails if any field is missing.
+    - `claimBoard sets owner and sole member`: ownerless board (Admin helper `owner: null`); `claimBoard(id, USERS.owner)`; `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, `name: defaultBoardName(<creation date>)` (for example `Untitled - 2026-12-08 17:32`). Fails if any field is missing.
 - Existing store-sync tests sign in (`signInAs`) before calling store functions in the page.
 - Command: `npm --prefix tests test -- store-setup.spec.js store-sync.spec.js`, then the full suite once.
 
@@ -157,7 +157,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 **Tests (`tests/auth-flow.spec.js`):**
 - `signed out sees the sign-in screen` (criterion 1): signed out, `/` and `/b/<existing id>` show `Sign in with Google`, and `#app` and `#startScreen` stay hidden. Fails if routing runs before auth state.
 - `board list shows own and shared boards only` (criterion 2): Admin creates board A (owner), board B (owner `outsider`, members `[outsider, owner]`), board C (owner `outsider` only), with names; signed in as owner, the list contains A and B (B showing `outsider`'s email), not C, and A and B appear in `createdAt` order newest first relative to each other. Fails if the list query or owner display is wrong.
-- `new board is owned by the creator` (criterion 3): click `New board`; `trackBoard` the id from the URL; `readBoard` shows `name: defaultBoardName(<creation date>)` (for example `Board from Dec 8, 2026`), `ownerEmail: owner`, `memberEmails: [owner]`. Fails if `createNewBoard` passes no email.
+- `new board is owned by the creator` (criterion 3): click `New board`; `trackBoard` the id from the URL; `readBoard` shows `name: defaultBoardName(<creation date>)` (for example `Untitled - 2026-12-08 17:32`), `ownerEmail: owner`, `memberEmails: [owner]`. Fails if `createNewBoard` passes no email.
 - `sign out returns to the sign-in screen` (criterion 12, first half): signed in on `/`, click `Sign out` → sign-in screen. Fails if sign-out does not reload or route.
 - `signing out in another page reloads this one` (criteria 12 second half and 16): two pages in one context, both signed in (shared auth persistence); `signOut()` in page 2 → page 1 shows the sign-in screen. Fails if later auth changes do not reload.
 - `sign-in error messages`: stub `signInWithPopup` failures by evaluating `window.app.showSignInError({ code: 'auth/popup-closed-by-user' })` etc. (expose a small `showSignInError(error)` method used by the sign-in handler); the three texts appear for the three cases. Fails if the code mapping changes. (A real popup cannot be automated; criterion 14 covers it manually.)
@@ -209,7 +209,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 
 **Tests (`tests/access.spec.js`):**
 - `non-member sees no access` (criterion 6): board owned by owner; signed in as outsider, open its link → `You don't have access to this board`; `Back to your boards` goes to `/`. Fails if a permission-denied read routes elsewhere.
-- `opening an ownerless board claims it` (criterion 9): `createTestBoard({ owner: null })`; signed in as owner, open → `You now own this board`, board visible; `readBoard` shows `ownerEmail: owner`, `memberEmails: [owner]`, `name: defaultBoardName(<creation date>)` (for example `Board from Dec 8, 2026`); then outsider opens it → no-access screen. Fails if claim does not run before subscribing or the claim fields are wrong.
+- `opening an ownerless board claims it` (criterion 9): `createTestBoard({ owner: null })`; signed in as owner, open → `You now own this board`, board visible; `readBoard` shows `ownerEmail: owner`, `memberEmails: [owner]`, `name: defaultBoardName(<creation date>)` (for example `Untitled - 2026-12-08 17:32`); then outsider opens it → no-access screen. Fails if claim does not run before subscribing or the claim fields are wrong.
 - `removed member is shown no access` (criterion 5, open-board half): members `[owner, editor]`; editor has it open; Admin sets `memberEmails: [owner]` → editor sees no-access. Fails if `applyRemoteBoard` ignores membership or the permission error is treated as a generic listener error.
 - `board deleted while open shows Board not found` (criterion 15): editor has a board open; Admin deletes cards and board → editor sees `Board not found` (never the no-access screen, asserted after 3 s). Fails if cards permission errors win.
 - `missing board shows Board not found`: signed in, fresh valid id → `Board not found`. Fails if `getBoard`'s missing case is treated as no access.
@@ -236,7 +236,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 - `only the owner sees Delete board`: owner sees `#deleteBoardBtn` in the menu; editor (member) does not. Fails if the control ignores ownership. (Visibility of a control, not a CSS value.)
 - Command: `npm --prefix tests test -- sharing.spec.js`, then the full suite once.
 
-Additional Task 6 test: `unnamed board shows a date-based fallback name`: Admin creates a board with ownership but no `name` and a known `createdAt`; the toolbar and the board list show `Board from <that date>`. Fails if `boardDisplayName` is not used.
+Additional Task 6 test: `unnamed board shows a date-based fallback name`: Admin creates a board with ownership but no `name` and a known `createdAt`; the toolbar and the board list show `Untitled - <that date and time>`. Fails if `boardDisplayName` is not used.
 
 ### - [ ] Task 7: Share drawer: members, invite, remove
 
