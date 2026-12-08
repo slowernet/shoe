@@ -78,7 +78,7 @@ export const cardModalMethods = {
         if (type === 'checkbox') {
             input.checked = Boolean(value)
         } else {
-            input.value = value !== null && value !== '' ? value : ''
+            input.value = value ?? ''
         }
         
         input.onchange = () => {

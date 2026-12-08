@@ -138,3 +138,16 @@ test('option rename keeps custom column order', async ({ page }) => {
     await page.locator('#savePropertyBtn').click()
     await expect.poll(async () => (await readBoard(page, id)).properties.p_status.columnOrder[index]).toBe('Done')
 })
+
+test('new card text fields start empty', async ({ page }) => {
+    const id = await createSampleBoard(page)
+    await openBoard(page, id)
+    await page.locator('#newCardBtn').click()
+    await expect(page.locator('#cardModal')).toBeVisible()
+    const input = field(page, 'Success metric').locator('input')
+    await expect(input).toHaveValue('')
+    await input.fill('Activation +5%')
+    await input.blur()
+    const cardId = await page.evaluate(() => window.app.currentCardId)
+    await expect.poll(async () => (await readCards(page, id)).find(c => c.id === cardId)?.values?.p_metric).toBe('Activation +5%')
+})
