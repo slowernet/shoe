@@ -1,0 +1,45 @@
+import { readFileSync } from 'node:fs'
+import { expect } from '@playwright/test'
+import { createTestBoard } from './helpers.js'
+
+export const sample = () => JSON.parse(readFileSync(new URL('./fixtures/roadmap.json', import.meta.url)))
+
+export const storedProperties = (schema, extra = {}) => ({
+    ...Object.fromEntries(schema.map((p, i) => {
+        const stored = { name: p.name, type: p.type, order: p.order ?? i, options: p.options ?? [], optionColors: p.optionColors ?? {}, columnOrder: p.columnOrder ?? [] }
+        return [p.id, p.isTitle ? { ...stored, isTitle: true } : stored]
+    })),
+    ...extra
+})
+
+export const storedCards = records => records.map(({ id, title, description, position, values }) => ({ id, title, description: description ?? '', position: position ?? 0, values }))
+
+export const createSampleBoard = async (page, { cardCount = 5, extraProperties = {}, extraValues = {} } = {}) => {
+    const { schema, records } = sample()
+    const cards = storedCards(records.slice(0, cardCount)).map(c => ({ ...c, values: { ...c.values, ...(extraValues[c.id] ?? {}) } }))
+    return createTestBoard(page, { properties: storedProperties(schema, extraProperties), cards })
+}
+
+export const openBoard = async (page, id) => {
+    await page.goto(`/b/${id}`)
+    await expect(page.locator('#app')).toBeVisible()
+}
+
+export const setGroup = (page, propertyId) => page.locator('#groupBySelect').selectOption(propertyId)
+
+export const field = (page, name) => page.locator('#cardPropertiesContainer .property-field', { has: page.locator('.property-field-label', { hasText: new RegExp(`^${name}$`) }) })
+
+export const openCard = async (page, cardId) => {
+    await page.locator(`.card[data-record-id="${cardId}"] .card-title`).click()
+    await expect(page.locator('#cardModal')).toBeVisible()
+}
+
+export const openEditor = async (page, cardId, propertyName) => {
+    await openCard(page, cardId)
+    await field(page, propertyName).locator('.property-field-label').click()
+    await expect(page.locator('#propertyEditorModal')).toBeVisible()
+}
+
+export const record = (page, id) => page.evaluate(id => window.app.getRecord(id), id)
+
+export const importJSON = (page, data) => page.evaluate(text => window.app.loadFromFile(new File([text], 'import.json', { type: 'application/json' })), JSON.stringify(data))
