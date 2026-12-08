@@ -57,7 +57,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 
 ### - [ ] Task 1: Test harness on the Admin SDK, `auth.js`, and checks of the spec's unverified assumptions
 
-**Files:** create `public/auth.js`, `tests/auth-setup.spec.js`; modify `public/store.js` (export `app`), `tests/package.json`, `tests/helpers.js`, `tests/board-helpers.js`, `tests/store-setup.spec.js`, `tests/rules.spec.js` (temporarily, see Behavior), `CLAUDE.md` (test setup note), `.gitignore` if needed.
+**Files:** create `public/auth.js`, `tests/auth-setup.spec.js`; modify `public/store.js` (export `app`), `firestore.rules` (interim list rule, see Behavior), `tests/package.json`, `tests/helpers.js`, `tests/board-helpers.js`, `tests/store-setup.spec.js`, `tests/rules.spec.js` (temporarily, see Behavior), `CLAUDE.md` (test setup note), `.gitignore` if needed.
 
 **Interfaces produced:**
 - `public/store.js`: `export const app` (the initialized Firebase app); `db` unchanged.
@@ -67,11 +67,13 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
     - `export function signOut()` → Promise
     - `export function onUserChange(callback)` → unsubscribe; callback gets `{ email, name, photoURL }` (email lowercased) or `null`
     - `export function currentEmail()` → lowercased email of `auth.currentUser` or `null`
+    - `export function toAppUser(user)` → `{ email, name, photoURL }` with `email` lowercased, or `null` for `null`; the pure mapper `onUserChange` and `currentEmail` use (exported for testing)
 - `tests/helpers.js` (Node side):
     - `export const USERS = { owner: 'shoe-test-owner@example.com', editor: 'shoe-test-editor@example.com', outsider: 'shoe-test-outsider@example.com', unverified: 'shoe-test-unverified@example.com' }`
     - `export async function testToken(email)` → custom token string; gets or creates the user (deterministic uid `test-` + the email's local part with non-`[a-z0-9-]` replaced by `-`; `emailVerified: email !== USERS.unverified`; treats `auth/uid-already-exists` and `auth/email-already-exists` as success).
     - `export async function signInAs(page, email, path = '/')` → navigates to `path`, signs the page in, waits until signed in (see Behavior).
-    - `export async function createTestBoard(page, { properties, cards, owner = USERS.owner, members, name = defaultBoardName(new Date()) } = {})` → board id; writes through the Admin SDK; `owner: null` writes an ownerless board (no `ownerEmail`, no `memberEmails`, no `name`). `page` is kept for call-site compatibility and used only to generate an id with `/store.js`'s `newBoardId` (or a Node copy of the same algorithm; executor's call).
+    - `export const defaultBoardName = date => ...` → `Untitled - YYYY-MM-DD HH:MM` in local time, zero-padded (Node copy of the format; Task 2 adds the app's copy in `public/utils.js`).
+    - `export async function createTestBoard(page, { properties, cards, owner = USERS.owner, members, name, createdAt } = {})` → board id; writes through the Admin SDK. `name` omitted (undefined) → `defaultBoardName(createdAt ?? new Date())`; `name: null` → no `name` field. `createdAt` (a `Date`) is written as `Timestamp.fromDate(createdAt)`; omitted → `FieldValue.serverTimestamp()`. `owner: null` writes an ownerless board (no `ownerEmail`, no `memberEmails`, no `name`). `page` is kept for call-site compatibility and used only to generate an id with `/store.js`'s `newBoardId` (or a Node copy of the same algorithm; executor's call).
     - `readBoard(page, id)`, `readCards(page, id)`, `readRawCards(page, id)`, `deleteBoardDoc(page, id)`, `cleanupBoards(page)`: same signatures, now through the Admin SDK.
     - `export async function signedInClient(page, email)`: initializes the in-page `'test-client'` app (as `firestoreClient` does today), then signs that app's own Auth instance in with `signInWithCustomToken(getAuth(testApp), await testToken(email))`. Replaces `firestoreClient` for rules tests.
 
@@ -83,11 +85,27 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
     2. A probe can create a custom token and sign a page in with it (this also exercises the key's Identity Toolkit and Token Service access: an API-key restriction error such as `API_KEY_SERVICE_BLOCKED` or `auth/requests-from-referer-...-are-blocked` means step 2 of the setup is missing).
     3. The Google provider is enabled. Custom-token tests do not depend on it and there is no reliable automated check without a real Google account, so record "Google provider: manual check by Eliot (criterion 14)" as a Departure and continue. Steps 1 and 2 are hard stops; step 3 is not.
 - **Assumption check (spec Assumptions, first bullet).** `tests/auth-setup.spec.js` test `custom-token users carry a verified email`: sign a page in with `signInAs(page, USERS.owner)`; in the page, `(await auth.currentUser.getIdTokenResult()).claims` has `email === USERS.owner` and `email_verified === true`; for `USERS.unverified`, `email_verified === false`. If the claims lack `email`, switch `testToken` to `createCustomToken(uid, { email, email_verified })`, rerun, and record a Departure; if neither works, stop and report.
-- **Single-database rules deploy syntax.** Find the command that deploys `firestore.rules` to `shoe-test` only, with `firebase deploy --help` and a dry run (`firebase deploy --only firestore:shoe-test --dry-run --project shoe-slowernet`; if the CLI rejects it, try the documented alternative it suggests). Record the confirmed command in `CLAUDE.md`'s Running and verifying section and as a Departure line here. Do not deploy rules in this task.
+- **Single-database rules deploy syntax.** Find the command that deploys `firestore.rules` to `shoe-test` only, with `firebase deploy --help` and a dry run (`firebase deploy --only firestore:shoe-test --dry-run --project shoe-slowernet`; if the CLI rejects it, try the documented alternative it suggests). Record the confirmed command in `CLAUDE.md`'s Running and verifying section and as a Departure line here.
+- **Interim list rule on `shoe-test` only.** Tasks 2 and 3 run board-list queries, which today's rules deny (no `list`). Replace `firestore.rules` with the current open rules plus one `list` rule, and deploy it to `shoe-test` only with the confirmed command (never `shoe-prod`):
+    ```
+    rules_version = '2';
+    service cloud.firestore {
+      match /databases/{database}/documents {
+        match /boards/{boardId} {
+          allow get, create, update, delete: if boardId.matches('^[a-z0-9]{5}(-[a-z0-9]{5}){3}$');
+          allow list: if request.auth != null && request.auth.token.email.lower() in resource.data.memberEmails;
+          match /cards/{cardId} {
+            allow read, write: if boardId.matches('^[a-z0-9]{5}(-[a-z0-9]{5}){3}$');
+          }
+        }
+      }
+    }
+    ```
+    Task 4 replaces this file with the spec's rules.
 - `tests/package.json`: add `firebase-admin` (latest 13.x at install time, pinned exactly). `npm --prefix tests install`.
-- `tests/helpers.js`: initialize one Admin app per worker process (`initializeApp({ credential: cert(keyPath), projectId: 'shoe-slowernet' })` where `keyPath` is `process.env.GOOGLE_APPLICATION_CREDENTIALS ?? <repo>/.secrets/service-account.json` (``) and `getFirestore(adminApp, 'shoe-test')`; if `GOOGLE_APPLICATION_CREDENTIALS` is unset, throw `Set GOOGLE_APPLICATION_CREDENTIALS to the service-account key path (see the spec's Setup steps)`.
-- `createTestBoard` writes `{ version: 1, createdAt: FieldValue.serverTimestamp(), name, ownerEmail: owner, memberEmails: members ?? [owner], properties }` (or the ownerless shape), tracks the id before writing, then writes cards in Admin batches of 500. `readBoard` returns `{ exists, ...data, createdAt: null }` as today.
-- `signInAs(page, email, path)`: `page.goto(path)`; mint the token in Node; in the page, `const { auth } = await import('/auth.js')`, `const { signInWithCustomToken } = await import('<SDK>/firebase-auth.js')`, call it. Until Task 3 adds reload-on-auth-change, the page does not reload; the helper therefore, after `signInWithCustomToken` resolves, calls `page.reload()` itself if no navigation started within 1 s, then waits for `page.waitForLoadState('domcontentloaded')` and for `window.app`. Task 3 removes the manual reload fallback once the app reloads on its own.
+- `tests/helpers.js`: resolve `keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS ?? <repo>/.secrets/service-account.json` (repo root resolved from `import.meta.url`). If that file is missing or unreadable, throw `Service-account key not found: set GOOGLE_APPLICATION_CREDENTIALS or place the key at .secrets/service-account.json (see the spec's Setup steps)`; an unset variable alone is not an error. Then initialize one Admin app per worker process (`initializeApp({ credential: cert(keyPath), projectId: 'shoe-slowernet' })`) and `getFirestore(adminApp, 'shoe-test')`.
+- `createTestBoard` writes `{ version: 1, createdAt, name, ownerEmail: owner, memberEmails: members ?? [owner], properties }` per the interface rules above (`name` omitted when `null`; or the ownerless shape), tracks the id before writing, then writes cards in Admin batches of 500. `readBoard` returns `{ exists, ...data, createdAt: null }` as today.
+- `signInAs(page, email, path)`: `page.goto(path)`; wait until the app has delivered its first auth state (Task 1: until `window.app` exists and `/auth.js` reports via `onUserChange` once; from Task 3: until `#signInScreen` or a signed-in screen is visible). If the page's `currentEmail()` already equals `email`, skip signing in and return once the signed-in screen (or the requested page) is visible. Otherwise mint the token in Node; in the page, `const { auth } = await import('/auth.js')`, `const { signInWithCustomToken } = await import('<SDK>/firebase-auth.js')`, call it. Until Task 3 adds reload-on-auth-change, the page does not reload; the helper therefore, after `signInWithCustomToken` resolves, calls `page.reload()` itself if no navigation started within 1 s, then waits for `page.waitForLoadState('domcontentloaded')` and for `window.app`. Task 3 removes the manual reload fallback once the app reloads on its own.
 - `tests/store-setup.spec.js` `storeCreateBoard` passes `USERS.owner` as `ownerEmail` (Task 2 adds the parameter; until then the extra argument is ignored).
 - `tests/rules.spec.js`: switch `firestoreClient` to `signedInClient(page, USERS.owner)`; the existing six tests must still pass against the current deployed (open) rules.
 - Existing specs keep working unchanged through the helpers (they now write boards with ownership fields through the Admin SDK; the old rules ignore those fields).
@@ -96,8 +114,8 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 **Tests:**
 - `tests/auth-setup.spec.js`:
     - `custom-token users carry a verified email` (above). Fails if `testToken` creates users without `emailVerified` or without an email.
-    - `auth.js reports the signed-in user lowercased`: after `signInAs(page, USERS.owner)`, `onUserChange` delivers `{ email: USERS.owner }` and `currentEmail()` returns it; after `signOut()`, the callback gets `null`. Fails if `onUserChange` does not lowercase or does not report sign-out.
-    - `admin helpers write ownership fields`: `createTestBoard(page)` then `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, `name: defaultBoardName(<creation date>)` (for example `Untitled - 2026-12-08 17:32`); `createTestBoard(page, { owner: null })` shows none of the three. Fails if the helper omits or always writes them.
+    - `auth.js maps users and reports sign-in changes`: `toAppUser({ email: 'Mixed.Case@Example.COM', displayName: 'X', photoURL: null })` returns `email: 'mixed.case@example.com'` and `toAppUser(null)` returns `null` (fails if the mapper does not lowercase); after `signInAs(page, USERS.owner)`, `onUserChange` delivers `{ email: USERS.owner }` and `currentEmail()` returns it; after `signOut()`, the callback gets `null` (fails if sign-out is not reported).
+    - `admin helpers write ownership fields`: `createTestBoard(page, { createdAt: new Date(2026, 11, 8, 17, 32) })` then `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, `name: 'Untitled - 2026-12-08 17:32'`; `createTestBoard(page, { name: null })` has no `name`; `createTestBoard(page, { owner: null })` shows none of the three. Fails if the helper omits or always writes them.
 - Command: `npm --prefix tests test -- auth-setup.spec.js rules.spec.js store-setup.spec.js`, then the full suite once.
 
 ### - [ ] Task 2: `store.js` ownership, board list, claim, board read, import update, wider board snapshots
@@ -106,17 +124,17 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 
 **Interfaces produced (`public/store.js`):**
 - `createBoard(properties, cards = [], ownerEmail)` → boardId; writes `{ version: 1, createdAt, name: defaultBoardName(new Date()), ownerEmail, memberEmails: [ownerEmail], properties }`.
-- `public/utils.js` gains `export const defaultBoardName = date => `Untitled - ${YYYY}-${MM}-${DD} ${HH}:${mm}`` (local time, zero-padded, built from `getFullYear`, `getMonth() + 1`, `getDate`, `getHours`, `getMinutes`) and `export const boardDisplayName = board => board.name || (board.createdAt ? defaultBoardName(board.createdAt) : 'Untitled')` (`createdAt` as a `Date`); `store.createBoard` imports `defaultBoardName`; tests import the same helper from `/utils.js` inside `page.evaluate` or reimplement the one-line format in `tests/helpers.js`.
+- `public/utils.js` gains `export const defaultBoardName = date => `Untitled - ${YYYY}-${MM}-${DD} ${HH}:${mm}`` (local time, zero-padded, built from `getFullYear`, `getMonth() + 1`, `getDate`, `getHours`, `getMinutes`) and `export const boardDisplayName = board => board.name || (board.createdAt ? defaultBoardName(board.createdAt) : 'Untitled')` (`createdAt` as a `Date`); `store.createBoard` imports `defaultBoardName`. Tests use the Node copy Task 1 added to `tests/helpers.js`.
 - `listMyBoards(email)` → Promise of `[{ id, name, ownerEmail, createdAt }]` (`createdAt` as a `Date` or `null`), from `query(collection(db, 'boards'), where('memberEmails', 'array-contains', email))`.
 - `claimBoard(boardId, email)` → Promise; `updateDoc` with `ownerEmail: email` and `memberEmails: [email]` only (unnamed boards use the display fallback).
 - `getBoard(boardId)` → Promise of `{ exists: boolean, data: object | null }` via `getDoc`; rejects with the Firestore error otherwise.
-- `subscribe(...)`: `onBoard` receives the whole document data `{ name, ownerEmail, memberEmails, properties }` (or `null`); the dedupe compares `JSON.stringify` of those four fields together.
+- `subscribe(...)`: `onBoard` receives `{ name, ownerEmail, memberEmails, properties, createdAt }` (or `null`), with `createdAt` converted by `Timestamp.toDate()` or `null` when absent or still pending; the dedupe compares `JSON.stringify` of `name`, `ownerEmail`, `memberEmails` and `properties` only (excluding `createdAt`, so the server timestamp resolving does not fire an extra `onBoard`).
 - `applyOp` `setBoard`: `batch.update(boardRef(boardId), { properties: data.properties })` (the op name stays `setBoard` so `import-export.js` needs no change).
 
 **Context:** R4, R7; spec Modules (`store.js` row). Task 1's `app` export.
 
 **Behavior:**
-- `app.js` `applyRemoteBoard(board)`: `null` → not-found screen (as today); otherwise store `this.board = { name, ownerEmail, memberEmails }` and build `this.schema` from `board.properties ?? {}` exactly as today.
+- `app.js` `applyRemoteBoard(board)`: `null` → not-found screen (as today); otherwise store `this.board = { name, ownerEmail, memberEmails, createdAt }` and build `this.schema` from `board.properties ?? {}` exactly as today.
 - `app.js` `createNewBoard` passes `auth.currentEmail()` as `ownerEmail` (import `currentEmail` from `/auth.js`). Until Task 3 requires sign-in, a signed-out caller passes `null`; Task 3 makes that impossible.
 - No UI changes in this task.
 
@@ -127,7 +145,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
     - `board snapshots report name and membership changes`: subscribe; update `name` via `updateBoard`; `onBoard` fires with the new name; then update `memberEmails`; fires again. Fails if the dedupe compares only `properties`.
     - `listMyBoards returns boards containing the email`: create two boards for `USERS.owner` and one for `USERS.outsider` (Admin helper); `listMyBoards(USERS.owner)` (page signed in as owner) contains both of the owner's ids and not the outsider's id. Fails if the query field or operator is wrong.
     - `getBoard reports existence`: an existing id → `{ exists: true, data }` with `ownerEmail`; a fresh `newBoardId()` → `{ exists: false, data: null }`. Fails if `getBoard` throws or swaps the flags for a missing document.
-    - `claimBoard sets owner and sole member`: ownerless board (Admin helper `owner: null`); `claimBoard(id, USERS.owner)`; `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, `name: defaultBoardName(<creation date>)` (for example `Untitled - 2026-12-08 17:32`). Fails if any field is missing.
+    - `claimBoard sets owner and sole member`: ownerless board (Admin helper `owner: null`); `claimBoard(id, USERS.owner)`; `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, and no `name` field. Fails if a field is missing or the claim writes a name.
 - Existing store-sync tests sign in (`signInAs`) before calling store functions in the page.
 - Command: `npm --prefix tests test -- store-setup.spec.js store-sync.spec.js`, then the full suite once.
 
@@ -145,11 +163,11 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 **Behavior:**
 - `#signInScreen`: `Sign in with Google` button calling `signIn()`. Errors: `auth/popup-closed-by-user` or `auth/cancelled-popup-request` → `Sign-in was cancelled`; `auth/popup-blocked` → `Allow pop-ups to sign in`; anything else → `Couldn't sign in: <message>`. The message shows in an element on the sign-in screen; the screen stays.
 - First-load screen text: `Loading...` (a new `#authLoadingScreen` or reuse `#loadingScreen` with its text set; executor's call, but `Loading board...` must still be the text while a board loads).
-- Start screen (signed in): the signed-in email, a `Sign out` button, `New board`, `Download old board` (unchanged), and `#boardList`: rows sorted by `createdAt` newest first (boards with `createdAt: null` last), each a link to `/b/<id>` showing the board name and, when `ownerEmail` is not the current user, the owner's email. Empty → `No boards yet`. Query failure → `Couldn't load your boards: <message>` in place of the list; `New board` still works.
+- Start screen (signed in): the signed-in email, a `Sign out` button, `New board`, `Download old board` (unchanged), and `#boardList`: rows sorted by `createdAt` newest first (boards with `createdAt: null` last), each a link to `/b/<id>` showing the board name and, when `ownerEmail` is not the current user, the owner's email. Empty → `No boards yet`. A `permission-denied` query failure (for example an unverified email, per the spec's Inputs table) is treated as an empty list (`No boards yet`); any other failure → `Couldn't load your boards: <message>` in place of the list; `New board` still works.
 - `New board` passes `currentEmail()` to `createBoard`.
 - Toolbar menu: append the signed-in email (non-interactive) and a `Sign out` item (`#signOutBtn`) at the end.
 - `Sign out` (start screen or menu) calls `signOut()`; the resulting `onUserChange(null)` reloads the page to the sign-in screen.
-- `tests/helpers.js` `signInAs`: remove the manual reload fallback; wait for the app's own reload (`page.waitForNavigation` started before `signInWithCustomToken`), then for `#startScreen` or `#app` or `#notFoundScreen` or `#noAccessScreen` to be visible.
+- `tests/helpers.js` `signInAs`: remove the manual reload fallback. After `page.goto(path)`, wait for `#signInScreen` or a signed-in screen (`#startScreen`, `#app`, `#notFoundScreen`, `#noAccessScreen`) to be visible, which proves the app's first auth callback has run. If `currentEmail()` already equals `email` (same user; Firebase fires no auth change and the page does not reload), return once the signed-in screen is visible. Otherwise start `page.waitForNavigation` before `signInWithCustomToken`, await both, then wait for a signed-in screen.
 - `tests/board-helpers.js` `openBoard(page, id, { as = USERS.owner } = {})`: if the page is not signed in as `as`, call `signInAs(page, as, '/b/' + id)`; otherwise `page.goto`. Then wait for `#app` as today.
 - All existing UI tests that open `/` or a board first sign in (through `openBoard` or an explicit `signInAs`). `routing.spec.js` tests that check the load-failure timer, cache headers and redirects run signed out where the sign-in screen is enough (they test pre-auth behaviour); `legacy board download`, `start screen creates a board`, `new board offline` and the two Board-not-found tests sign in first.
 - `offline.spec.js` `cache-only load stays loading`: sign the `blocked` page in before installing the Firestore route block.
@@ -205,16 +223,16 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
     - Ownerless (`!('ownerEmail' in data)`) → `claimBoard(id, currentEmail())`; success → subscribe and show banner `You now own this board` (5 s); `permission-denied` → no-access screen; other error → `Couldn't open the board: <message>` (in the loading screen's text area or the banner; executor's call, but the text is exact).
     - Member → subscribe as today.
 - `applyRemoteBoard(board)`: if `board` is `null` → not-found screen and set `this.boardMissing = true`; if `board.memberEmails` does not include `currentEmail()` → no-access screen and unsubscribe.
-- `handleListenerError(error)`: if `this.boardMissing` → ignore; if `error.code === 'permission-denied'` → no-access screen and unsubscribe; otherwise the existing listener-error banner.
+- `handleListenerError(error)`: if `this.boardMissing` → ignore; if `error.code === 'permission-denied'` (from either listener) → unsubscribe both listeners and call `getBoard`: `exists: false` → not-found screen (set `this.boardMissing`); a `permission-denied` read → no-access screen; any other read error → the existing listener-error banner. Otherwise (non-permission listener error) the existing listener-error banner.
 
 **Tests (`tests/access.spec.js`):**
 - `non-member sees no access` (criterion 6): board owned by owner; signed in as outsider, open its link → `You don't have access to this board`; `Back to your boards` goes to `/`. Fails if a permission-denied read routes elsewhere.
-- `opening an ownerless board claims it` (criterion 9): `createTestBoard({ owner: null })`; signed in as owner, open → `You now own this board`, board visible; `readBoard` shows `ownerEmail: owner`, `memberEmails: [owner]`, `name: defaultBoardName(<creation date>)` (for example `Untitled - 2026-12-08 17:32`); then outsider opens it → no-access screen. Fails if claim does not run before subscribing or the claim fields are wrong.
+- `opening an ownerless board claims it` (criterion 9): `createTestBoard({ owner: null })`; signed in as owner, open → `You now own this board`, board visible; `readBoard` shows `ownerEmail: owner`, `memberEmails: [owner]` and no `name` field; the toolbar shows the `boardDisplayName` fallback (`Untitled - <creation date and time>`, or `Untitled` if the board has no `createdAt`); then outsider opens it → no-access screen. Fails if claim does not run before subscribing, the claim fields are wrong, or the claim writes a name.
 - `removed member is shown no access` (criterion 5, open-board half): members `[owner, editor]`; editor has it open; Admin sets `memberEmails: [owner]` → editor sees no-access. Fails if `applyRemoteBoard` ignores membership or the permission error is treated as a generic listener error.
-- `board deleted while open shows Board not found` (criterion 15): editor has a board open; Admin deletes cards and board → editor sees `Board not found` (never the no-access screen, asserted after 3 s). Fails if cards permission errors win.
+- `board deleted while open shows Board not found` (criterion 15): editor has a board open; Admin deletes cards and board → editor sees `Board not found` (never the no-access screen, asserted after 3 s). The cards listener's `permission-denied` may arrive before the board's null snapshot; the re-read in `handleListenerError` makes the outcome the same either way. Fails if a listener permission error routes to no-access without re-reading the board.
 - `missing board shows Board not found`: signed in, fresh valid id → `Board not found`. Fails if `getBoard`'s missing case is treated as no access.
 - `unreachable server keeps loading and retries`: signed in, block `https://firestore.googleapis.com/**`, open a board → `Loading board...` and the offline banner, no not-found/no-access screen; unblock and dispatch `online` → board appears. Fails if a non-permission error routes to a terminal screen or never retries.
-- Existing `routing.spec.js` Board-not-found tests and `offline.spec.js` `cache-only load stays loading` must still pass (signed in).
+- Existing `routing.spec.js` Board-not-found tests (including `a board deleted while open shows Board not found`, which now relies on the same re-read) and `offline.spec.js` `cache-only load stays loading` must still pass (signed in).
 - Command: `npm --prefix tests test -- access.spec.js routing.spec.js offline.spec.js`, then the full suite once.
 
 ### - [ ] Task 6: Board name in the toolbar, owner-only Delete board
@@ -222,7 +240,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 **Files:** create `public/sharing.js` (method group with name editing here; Share drawer added in Task 7); modify `public/app.js` (attach the method group; hide `#deleteBoardBtn` for non-owners), `public/index.html`, `public/style.css`; create `tests/sharing.spec.js` (name tests here; sharing tests in Task 7).
 
 **Interfaces produced (`public/sharing.js`, imitating `public/card-modal.js`'s method-group pattern):**
-- `renderBoardName()`: shows `boardDisplayName(this.board)` in `#boardName` (text content); `this.board.createdAt` is converted to a `Date` from the snapshot's timestamp.
+- `renderBoardName()`: shows `boardDisplayName(this.board)` in `#boardName` (text content); `this.board.createdAt` is the `Date` that `subscribe` passes (Task 2).
 - `startBoardNameEdit()` / `finishBoardNameEdit(save)`: click the name to edit in an input; Enter or blur saves via `this.write(() => store.updateBoard(this.boardId, { name }))` when the trimmed value is non-empty and changed; Escape cancels; empty reverts.
 - `refreshOwnerControls()`: `#deleteBoardBtn` hidden unless `this.board.ownerEmail === currentEmail()`.
 
@@ -236,7 +254,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 - `only the owner sees Delete board`: owner sees `#deleteBoardBtn` in the menu; editor (member) does not. Fails if the control ignores ownership. (Visibility of a control, not a CSS value.)
 - Command: `npm --prefix tests test -- sharing.spec.js`, then the full suite once.
 
-Additional Task 6 test: `unnamed board shows a date-based fallback name`: Admin creates a board with ownership but no `name` and a known `createdAt`; the toolbar and the board list show `Untitled - <that date and time>`. Fails if `boardDisplayName` is not used.
+Additional Task 6 test: `unnamed board shows a date-based fallback name`: `createTestBoard(page, { name: null, createdAt: new Date(2026, 11, 8, 17, 32) })`; the toolbar and the board list show `Untitled - 2026-12-08 17:32`. Fails if `boardDisplayName` is not used.
 
 ### - [ ] Task 7: Share drawer: members, invite, remove
 
