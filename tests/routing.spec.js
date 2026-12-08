@@ -74,3 +74,11 @@ test('no load failure message when the app loads', async ({ page }) => {
     await page.waitForTimeout(11000)
     await expect(page.getByText(LOAD_FAILURE)).toBeHidden()
 })
+
+test('pages and assets are served with Cache-Control: no-cache', async ({ request }) => {
+    for (const path of ['/', '/b/k3x9q-2m7p0-a8w5r-1t6zc', '/app.js', '/card-modal.js', '/store.js', '/style.css', '/icons.js', '/favicon.svg']) {
+        const response = await request.get(path)
+        expect(response.status(), path).toBe(200)
+        expect(response.headers()['cache-control'], path).toBe('no-cache')
+    }
+})
