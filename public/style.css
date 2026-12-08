@@ -459,19 +459,6 @@ body.drag-active::before {
     opacity: 1 !important;
     transition: none;
     box-shadow: 0 12px 28px var(--color-shadow-md);
-    /* Pendulum around the resting 2deg; the half-swing negative delay starts it there */
-    animation: card-rock 0.45s cubic-bezier(0.37, 0, 0.63, 1) -0.225s infinite alternate;
-}
-
-@keyframes card-rock {
-    from { rotate: 0.5deg; }
-    to { rotate: 3.5deg; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .card-dragging {
-        animation: none;
-    }
 }
 
 .card:hover {
