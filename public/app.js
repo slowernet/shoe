@@ -111,7 +111,8 @@ class KanbanApp {
     handleListenerError(error) {
         console.error(error)
         this.listenerFailed = true
-        this.showBanner(`Can't reach the board: ${error.message}. Reload to try again.`, 0, 'listener')
+        this.listenerMessage = `Can't reach the board: ${error.message}. Reload to try again.`
+        this.showBanner(this.listenerMessage, 0, 'listener')
         this.refreshAvailability()
     }
 
@@ -142,7 +143,8 @@ class KanbanApp {
     }
 
     refreshBanner() {
-        if (this.listenerFailed || this.bannerTimer) return
+        if (this.bannerTimer) return
+        if (this.listenerFailed) return this.showBanner(this.listenerMessage, 0, 'listener')
         if (!this.online) return this.showBanner('Offline, editing paused', 0, 'offline')
         if (this.bannerKind === 'offline') this.hideBanner()
     }

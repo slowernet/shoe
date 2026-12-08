@@ -112,3 +112,14 @@ test('open modal controls disabled while offline', async ({ page, context }) => 
     await expect(page.locator('#cardTitle')).toBeEnabled()
     await expect(page.locator('#deleteCardBtn')).toBeEnabled()
 })
+
+test('listener error banner returns after a timed banner', async ({ page }) => {
+    const id = await createSampleBoard(page)
+    await openBoard(page, id)
+    await page.evaluate(() => {
+        window.app.handleListenerError(new Error('boom'))
+        window.app.handleWriteError(new Error('late write'))
+    })
+    await expect(banner(page)).toHaveText("Couldn't save your last change: late write")
+    await expect(banner(page)).toHaveText("Can't reach the board: boom. Reload to try again.", { timeout: 8000 })
+})
