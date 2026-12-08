@@ -251,9 +251,6 @@ export const cardModalMethods = {
                     this.openPropertyEditorModal(null, property)
                 }
                 MicroModal.close('propertyNameModal')
-                if (this.currentCardId) {
-                    this.openCardModal(this.currentCardId)
-                }
             }
         }
 

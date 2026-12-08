@@ -538,12 +538,6 @@ body.drag-active::before {
     font-weight: var(--font-weight-normal);
 }
 
-.card-properties-actions {
-    display: flex;
-    justify-content: flex-start;
-    padding-top: 4px;
-}
-
 .card-checkbox {
     display: inline-flex;
     align-items: center;
@@ -922,15 +916,10 @@ body.drag-active::before {
     border-top: 1px solid var(--color-border);
 }
 
-.card-description-label {
-    font-size: 14px;
-    font-weight: var(--font-weight-semibold);
-    color: var(--color-text);
-}
-
 .card-description-input {
-    padding: 12px 16px;
-    border: 1px solid var(--color-border);
+    padding: 8px;
+    margin: 0 -8px;
+    border: 1px solid transparent;
     border-radius: var(--radius-md);
     background-color: var(--color-bg);
     color: var(--color-text);
@@ -943,7 +932,7 @@ body.drag-active::before {
 }
 
 .card-description-input:hover {
-    border-color: var(--color-text-tertiary);
+    background-color: var(--color-bg-secondary);
 }
 
 .card-description-input:focus {
@@ -965,7 +954,7 @@ body.drag-active::before {
 
 .property-field {
     display: grid;
-    grid-template-columns: 150px 1fr;
+    grid-template-columns: 120px 1fr;
     gap: 16px;
     align-items: start;
     padding: 4px 8px;
