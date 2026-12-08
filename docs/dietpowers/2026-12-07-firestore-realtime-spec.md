@@ -8,7 +8,7 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
 
 ## Constraints
 
-- No build step and no `package.json`. Firebase JS SDK **13.4.0**, loaded as ES modules from:
+- No build step and no `package.json` for the app. Test tooling lives in `tests/package.json` (dev only, never deployed). Firebase JS SDK **13.4.0**, loaded as ES modules from:
     - `https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js`
     - `https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js`
 - Firestore default memory cache only. No `persistentLocalCache` (partner chose **online only**).
@@ -18,7 +18,7 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
 - Firestore paths: `boards/{boardId}` and `boards/{boardId}/cards/{cardId}`.
 - localStorage keys: `kanban_view_<boardId>` (per-person view settings), `kanban_theme` (global theme, unchanged). Legacy keys read only for download: `kanban_schema`, `kanban_records`, `kanban_view`.
 - Batch size: at most 500 operations per `writeBatch` commit.
-- Development: emulator project `demo-shoe`; hosting emulator port 8888, Firestore emulator port 8080.
+- Firebase project `shoe-slowernet` (Blaze plan) with two Firestore databases in `nam5`: `shoe-test`, used when `location.hostname` is `localhost` or `127.0.0.1`, and `shoe-prod`, used on all other hosts. No Firestore emulator. Local serving: Firebase Hosting emulator on port 8888.
 - Remote changes appear in other open windows within 2 seconds on a normal connection.
 - UI text, exact:
     - Offline banner: `Offline, editing paused`
@@ -32,22 +32,27 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
     - Menu item: `Copy link`; the existing `Delete database...` item becomes `Delete board...`
 - Code follows `CLAUDE.md`: no semicolons, `el()`/`qs()` helpers, user text never in `innerHTML`, 4-space indentation in JS and CSS. One exception: the SDK-failure timer and the module script's `onerror` handler in `index.html` run outside `DOMContentLoaded`, because `DOMContentLoaded` waits for the module graph (see Errors).
 
+> **Changed 2026-12-07:** development and tests use real Firestore instead of the emulator (from the Firestore emulator with project `demo-shoe` to project `shoe-slowernet` with databases `shoe-test` and `shoe-prod` in `nam5`, Blaze plan), and test tooling lives in `tests/package.json` (from no `package.json` anywhere). Why: Java is not installed, so the Firestore emulator cannot run; the partner said "npm modules are ok for testing", chose "remote" Firestore with "separate test and prod databases", and enabled billing after Spark refused a second database. Approved by the partner ("apply").
+
 ## Design
 
 ### Files
 
 | File | Change |
 |---|---|
-| `store.js` (new, ES module) | The only file that talks to Firestore. Initializes the app from `firebase-config.js`, connects to the emulator on `localhost`, generates board IDs, subscribes, writes. |
-| `firebase-config.js` (new, ES module) | `export default { apiKey, authDomain, projectId, appId, ... }`, the public web config. Committed. Until the partner supplies a real project, `projectId` is `demo-shoe` and the other values are placeholders. |
+| `store.js` (new, ES module) | The only file that talks to Firestore. Initializes the app from `firebase-config.js`, picks the database ID by hostname and calls `initializeFirestore(app, {}, databaseId)`, generates board IDs, subscribes, writes. |
+| `firebase-config.js` (new, ES module) | `export default { apiKey, authDomain, projectId, appId, ... }`, the public web config of project `shoe-slowernet` (web app `shoe`), as printed by `firebase apps:sdkconfig web -P shoe-slowernet`. Committed. |
 | `app.js` | Loaded as `<script type="module">`, imports `store.js`. Keeps in-memory `schema` and `records` and all rendering. Replaces `saveToStorage()` and direct `localStorage` board writes with `store.js` calls. Adds the start screen, loading, not-found, banners, and per-person view settings. |
 | `index.html` | Root-absolute asset paths (`/style.css`, `/icons.js`, `/app.js`); `type="module"` on `app.js` with an `onerror` handler (see Errors); start screen and banner markup; `Copy link` menu item; `Delete board...` label. |
 | `style.css` | Start screen, banners, `body.offline` styles. |
-| `firebase.json` (new) | Hosting serves the repo root, ignores `firebase.json`, `.firebaserc`, `firestore.rules`, `docs/**`, `samples/**`, `tmp/**`, `.dietpowers/**`, `.playwright-mcp/**`, `CLAUDE.md`, `*-debug.log`, `**/.*`. Rewrite `/b/**` to `/index.html`. Points Firestore rules at `firestore.rules`. Emulator ports: hosting 8888, firestore 8080 (port 5000 is held by macOS AirPlay Receiver on the partner's machine). |
-| `.firebaserc` (new) | Default project `demo-shoe` until the partner supplies a real project ID; it must equal `projectId` in `firebase-config.js`. |
-| `.gitignore` | Adds `*-debug.log` (emulator logs). |
+| `firebase.json` (new) | Hosting serves the repo root, ignores `firebase.json`, `.firebaserc`, `firestore.rules`, `docs/**`, `samples/**`, `tests/**`, `tmp/**`, `.dietpowers/**`, `.playwright-mcp/**`, `CLAUDE.md`, `*-debug.log`, `**/.*`. Rewrite `/b/**` to `/index.html`. `firestore` is a list with one entry per database, `{ "database": "shoe-test", "rules": "firestore.rules" }` and `{ "database": "shoe-prod", "rules": "firestore.rules" }`, so `firebase deploy --only firestore` publishes the same rules to both. Emulators: hosting only, port 8888 (port 5000 is held by macOS AirPlay Receiver on the partner's machine). |
+| `.firebaserc` (new) | Default project `shoe-slowernet`; equals `projectId` in `firebase-config.js`. |
+| `.gitignore` | Adds `*-debug.log` (emulator logs), `tests/node_modules/`, `tests/test-results/`, `tests/playwright-report/`. |
+| `tests/` (new) | `package.json` with `@playwright/test` as a dev dependency and a `test` script; `playwright.config.js` (base URL `http://localhost:8888`); one spec file per area. Run with `npm --prefix tests install` once, then `npm --prefix tests test`. |
 | `firestore.rules` (new) | See Security rules. |
-| `CLAUDE.md` | Running section: dev server becomes `firebase emulators:start --only hosting,firestore` at `http://localhost:8888` (replacing browser-sync on the same port); testing notes updated. |
+| `CLAUDE.md` | Running section: dev server becomes `firebase emulators:start --only hosting` at `http://localhost:8888` (replacing browser-sync on the same port), using database `shoe-test`; testing notes updated. |
+
+> **Changed 2026-12-07:** remote Firestore and `tests/package.json`; see the note under Constraints.
 
 ### Data model
 
@@ -163,8 +168,12 @@ No `list` rule on `boards`, so board IDs cannot be discovered. Anyone who has a 
 
 ### Development and testing
 
-- Local: `firebase emulators:start --only hosting,firestore` with project `demo-shoe`, app at `http://localhost:8888`. `store.js` calls `connectFirestoreEmulator(db, 'localhost', 8080)` when `location.hostname` is `localhost` or `127.0.0.1`.
-- Tests: Playwright against the emulators, using two browser contexts on the same board (see Success criteria). Tests that call Firestore directly (criterion 7) do so inside `page.evaluate` by importing the gstatic SDK URLs, initializing their own app with project `demo-shoe` and connecting it to the emulator; `store.js` exposes no test hook.
+- Local: `firebase emulators:start --only hosting`, app at `http://localhost:8888`, reading and writing the real `shoe-test` database. `store.js` never calls `connectFirestoreEmulator`.
+- Rules: `firebase deploy --only firestore` publishes `firestore.rules` to `shoe-test` and `shoe-prod`; it runs before the first test run and after any rules change.
+- Tests: Playwright Test from `tests/`, against `http://localhost:8888` and `shoe-test`, using two browser contexts on the same board (see Success criteria). Each test deletes the boards it created (cards, then the board document) in its cleanup step, through the page. Tests that call Firestore directly (criterion 7) do so inside `page.evaluate` by importing the gstatic SDK URLs and initializing their own app with the `firebase-config.js` values and database `shoe-test`; `store.js` exposes no test hook.
+- Deploy: `firebase deploy` publishes the site and rules to project `shoe-slowernet`; the deployed site uses `shoe-prod`.
+
+> **Changed 2026-12-07:** remote Firestore and `tests/package.json`; see the note under Constraints.
 
 ## Inputs and failure behavior
 
@@ -182,7 +191,9 @@ No `list` rule on `boards`, so board IDs cannot be discovered. Anyone who has a 
 
 ## Success criteria
 
-Each is checked by a Playwright test against the emulators unless noted.
+Each is checked by a Playwright test against `http://localhost:8888` and database `shoe-test` unless noted.
+
+> **Changed 2026-12-07:** remote Firestore and `tests/package.json`; see the note under Constraints.
 
 1. Visiting `/` shows `New board`; clicking it loads `/b/<id>` where `<id>` matches `^[a-z0-9]{5}(-[a-z0-9]{5}){3}$`, and `boards/<id>` exists with exactly one property, `isTitle: true`.
 2. Visiting `/b/K3X9Q2M7P0A8W5R1T6ZC` (uppercase, no hyphens) redirects to `/b/k3x9q-2m7p0-a8w5r-1t6zc`. Visiting `/b/abc` shows `Board not found`.
@@ -190,13 +201,13 @@ Each is checked by a Playwright test against the emulators unless noted.
 4. A card dragged to another column in context A appears in that column in context B within 2 seconds, and its stored group-by value has the property's type (boolean for checkbox, number for number, array for multi-select).
 5. Renaming a select option in context A's property editor updates that value on all affected cards in context B, and no card holds the old value.
 6. Changing Group by or hiding a property in context A does not change context B's grouping or visible properties.
-7. In `page.evaluate`, a Firestore client initialized from the gstatic SDK with project `demo-shoe` and connected to the emulator gets `permission-denied` for `getDocs(collection(db, 'boards'))` and for `getDoc(doc(db, 'boards', 'not-a-valid-id'))`.
+7. In `page.evaluate`, a Firestore client initialized from the gstatic SDK with the `firebase-config.js` values and database `shoe-test`, after `firebase deploy --only firestore`, gets `permission-denied` for `getDocs(collection(db, 'boards'))` and for `getDoc(doc(db, 'boards', 'not-a-valid-id'))`.
 8. With context A set offline (`context.setOffline(true)`), the banner `Offline, editing paused` appears within 5 seconds and clicking a card does not open the modal; after `setOffline(false)` the banner disappears and editing works.
 9. Importing `samples/roadmap.json` into a new board results in 32 card documents and 10 non-title properties; Export from that board produces JSON whose `records` and `schema` match the file's apart from `exportedAt` and `visible` flags.
 10. With legacy `kanban_schema`/`kanban_records` set in localStorage, the start screen shows `Download old board`, and the downloaded file passes `validateImportData`.
 11. While context B has unsaved text in a focused card description textarea, and separately in a focused text property input (Success metric), context A changes the same card's Status; B's focused field keeps its text and B's Status buttons show A's new value.
 12. With the Status property editor open in context B, context A renames a Status option and saves; B's editor closes with the "Someone else changed" alert, and no card's Status value changes as a result of B's editor.
-13. With requests to the Firestore emulator blocked in context A (Playwright `page.route` aborting port 8080), opening an existing board's link shows `Loading board...` and never `Board not found` within 15 seconds.
+13. With requests to Firestore blocked in context A (Playwright `page.route` aborting `https://firestore.googleapis.com/**`), opening an existing board's link shows `Loading board...` and never `Board not found` within 15 seconds.
 14. Importing a JSON file with two records sharing an `id`, or a property `id` containing `.`, shows the error alert and leaves the board's documents unchanged.
 15. With context A offline, dropping `samples/roadmap.json` on the page writes nothing: after `setOffline(false)` the board's documents are unchanged.
 16. In context A, dispatching `offline` then `online` window events within 1 second, with Firestore still connected, leaves no offline banner after the `online` event.
@@ -206,10 +217,13 @@ Each is checked by a Playwright test against the emulators unless noted.
 
 ## Assumptions
 
-- The partner creates a Firebase project on the Spark (free) plan and supplies the web config and project ID. Until then, `firebase-config.js` holds placeholders and development uses the emulators.
-- Quota: a small team stays well below 50,000 reads and 20,000 writes a day (loading a 32-card board costs about 33 reads per person). **Unverified:** whether exceeding a Spark quota shuts Firestore off for the rest of the day or the rest of the month; sources disagree (see References).
+- Project `shoe-slowernet` is on the Blaze plan, so usage past the free quota is billed rather than shut off, and budget alerts do not cap charges. A small team stays well below 50,000 reads and 20,000 writes a day (loading a 32-card board costs about 33 reads per person); a full test run costs a few hundred operations. **Unverified:** whether the free quota applies to named databases or only to a `(default)` database.
+- **Unverified:** that `initializeFirestore(app, settings, databaseId)` in the 13.4.0 CDN build accepts a named database ID; the first implementation task's test confirms it.
+- Tests share `shoe-test` with local development; test boards have random IDs and are deleted after each test, so a crashed run can leave a few unreachable boards.
+
+> **Changed 2026-12-07:** remote Firestore and `tests/package.json`; see the note under Constraints.
 - **Unverified:** the maximum number of operations per batch is not stated in current docs; 500 per commit is assumed safe.
-- **Unverified by research (from general Firebase knowledge):** a project ID starting with `demo-` runs the emulators without a real Firebase project; `includeMetadataChanges` delivers a `fromCache: false` snapshot when the connection returns with no data change.
+- **Unverified by research (from general Firebase knowledge):** `includeMetadataChanges` delivers a `fromCache: false` snapshot when the connection returns with no data change.
 - Browsers in use support ES modules and `crypto.getRandomValues` (all current browsers do).
 - Card `position` and property `columnOrder` are shared board data, not per-person settings (my call during the brainstorm).
 - Abuse protection (App Check, rate limits) is out of scope per "no security beyond a long URL"; tracked as an open item.
