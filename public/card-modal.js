@@ -1,3 +1,5 @@
+const PROPERTY_TYPE_ICONS = { select: 'circle-chevron-down', 'multi-select': 'list', number: 'hash', date: 'calendar', text: 'text', checkbox: 'square-check' }
+
 export const cardModalMethods = {
     refreshOpenCard() {
         if (this.currentCardId && !qs('#cardDrawer').classList.contains('hidden')) this.updateCardModal(this.getRecord(this.currentCardId))
@@ -114,14 +116,12 @@ export const cardModalMethods = {
                 btn.classList.add('checked')
             }
             
-            // Apply color if selected, otherwise light gray
             const color = property.optionColors?.[option]
             if (isSelected && color) {
                 btn.style.backgroundColor = color
                 btn.style.color = this.getContrastColor(color)
-            } else if (!isSelected) {
-                btn.style.backgroundColor = 'var(--color-bg-secondary)'
-                btn.style.color = 'var(--color-text-secondary)'
+            } else if (!isSelected && color) {
+                btn.style.backgroundColor = `color-mix(in srgb, ${color} 35%, var(--color-bg))`
             }
             
             btn.onclick = (e) => {
@@ -176,7 +176,9 @@ export const cardModalMethods = {
 
         const label = document.createElement('label')
         label.className = 'property-field-label'
-        label.textContent = property.name
+        const typeIcon = el('span', { class: 'property-type-icon', html: icon(PROPERTY_TYPE_ICONS[property.type] ?? 'text', 14) })
+        typeIcon.dataset.type = property.type
+        label.append(typeIcon, property.name)
         label.onclick = () => this.openPropertyEditorModal(record, this.getProperty(property.id) ?? property)
 
         header.appendChild(label)

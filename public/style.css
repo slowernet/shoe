@@ -595,7 +595,7 @@ body.drag-active::before {
 
 .drawer-left {
     left: 0;
-    width: min(600px, 92vw);
+    width: min(720px, 92vw);
     border-right: 1px solid var(--color-border);
     animation: drawer-in-left 200ms ease-out;
 }
@@ -908,7 +908,7 @@ body.drag-active::before {
 
 .property-field {
     display: grid;
-    grid-template-columns: 120px 1fr;
+    grid-template-columns: 80px 1fr;
     gap: 16px;
     align-items: start;
     padding: 4px 8px;
@@ -928,16 +928,30 @@ body.drag-active::before {
 }
 
 .property-field-label {
-    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 13px;
     font-weight: var(--font-weight-normal);
-    color: var(--color-text-secondary);
+    color: var(--color-text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     cursor: pointer;
     transition: color 0.15s;
 }
 
 .property-field-label:hover {
-    color: var(--color-text);
+    color: var(--color-text-secondary);
 }
+
+.property-type-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    opacity: 0.8;
+}
+
 
 .property-field-input {
     padding: 6px 8px;
@@ -1062,6 +1076,7 @@ body.drag-active::before {
 
 .select-option.checked {
     color: var(--color-text);
+    font-weight: var(--font-weight-medium);
 }
 
 .select-option.checked:hover {

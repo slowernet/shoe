@@ -34,7 +34,7 @@ test('card drawer opens on the left', async ({ page }) => {
     await openSampleCard(page)
     const card = await box(page)('#cardDrawer')
     expect(card.x).toBeLessThanOrEqual(1)
-    expect(card.x + card.width).toBeLessThan(viewportWidth(page) / 2)
+    expect(card.x + card.width).toBeLessThan(viewportWidth(page) * 0.75)
 })
 
 test('property editor opens on the right while the card stays open', async ({ page }) => {
