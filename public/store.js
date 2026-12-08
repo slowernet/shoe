@@ -59,6 +59,11 @@ export async function getBoard(boardId) {
     return snapshot.exists() ? { exists: true, data: snapshot.data() } : { exists: false, data: null }
 }
 
+// Firestore may return map keys in a different order between snapshots, so compare with sorted keys
+const stableStringify = value => JSON.stringify(value, (key, v) => v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]]))
+    : v)
+
 export function subscribe(boardId, { onBoard, onCards, onStatus, onError }) {
     let lastBoard
     let cardsSeen = false
@@ -67,7 +72,7 @@ export function subscribe(boardId, { onBoard, onCards, onStatus, onError }) {
         const { fromCache } = snapshot.metadata
         if (snapshot.exists()) {
             const { name, ownerEmail, memberEmails, properties = {}, createdAt } = snapshot.data()
-            const json = JSON.stringify({ name, ownerEmail, memberEmails, properties })
+            const json = stableStringify({ name, ownerEmail, memberEmails, properties })
             if (json !== lastBoard) {
                 lastBoard = json
                 onBoard({ name, ownerEmail, memberEmails, properties, createdAt: toDate(createdAt) })
