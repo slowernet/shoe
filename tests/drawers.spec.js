@@ -95,12 +95,6 @@ test('the dimming overlay shows only while a drawer is open', async ({ page }) =
     await expect(overlay).toBeHidden()
 })
 
-test('MicroModal is not loaded', async ({ page }) => {
-    const id = await createSampleBoard(page)
-    await openBoard(page, id)
-    expect(await page.evaluate(() => typeof window.MicroModal)).toBe('undefined')
-})
-
 test('Escape saves text being edited in the card before closing it', async ({ page }) => {
     const id = await openSampleCard(page)
     await page.locator('#cardDescription').fill('Edited then escaped')

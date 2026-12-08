@@ -4,6 +4,8 @@ export default defineConfig({
     testDir: '.',
     testMatch: '*.spec.js',
     timeout: 60000,
+    // Assertions poll the real remote shoe-test database, so allow for its latency
+    expect: { timeout: 10000 },
     workers: 1,
     use: { baseURL: 'http://localhost:8888' },
     projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

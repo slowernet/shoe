@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { readBoard, trackBoard, cleanupBoards } from './helpers.js'
+import { createTestBoard, deleteBoardDoc, readBoard, trackBoard, cleanupBoards } from './helpers.js'
 
 const PATTERN = /\/b\/([a-z0-9]{5}(?:-[a-z0-9]{5}){3})$/
 const LOAD_FAILURE = "Couldn't load the app. Check your connection and reload."
@@ -52,10 +52,13 @@ test('SDK load failure message', async ({ page }) => {
 })
 
 test('SDK hang message', async ({ page }) => {
+    await page.clock.install()
     await page.route('https://www.gstatic.com/firebasejs/**', () => {})
     await page.goto('/', { waitUntil: 'commit' })
-    await expect(page.getByText(LOAD_FAILURE)).toBeHidden({ timeout: 5000 })
-    await expect(page.getByText(LOAD_FAILURE)).toBeVisible({ timeout: 12000 })
+    await page.clock.fastForward(9000)
+    await expect(page.getByText(LOAD_FAILURE)).toBeHidden()
+    await page.clock.fastForward(2000)
+    await expect(page.getByText(LOAD_FAILURE)).toBeVisible()
 })
 
 test('new board offline', async ({ page, context }) => {
@@ -69,9 +72,10 @@ test('new board offline', async ({ page, context }) => {
 })
 
 test('no load failure message when the app loads', async ({ page }) => {
+    await page.clock.install()
     await page.goto('/')
     await expect(page.getByRole('button', { name: 'New board' })).toBeVisible()
-    await page.waitForTimeout(11000)
+    await page.clock.fastForward(11000)
     await expect(page.getByText(LOAD_FAILURE)).toBeHidden()
 })
 
@@ -81,4 +85,20 @@ test('pages and assets are served with Cache-Control: no-cache', async ({ reques
         expect(response.status(), path).toBe(200)
         expect(response.headers()['cache-control'], path).toBe('no-cache')
     }
+})
+
+test('a board that does not exist shows Board not found', async ({ page }) => {
+    await page.goto('/')
+    const id = await page.evaluate(async () => (await import('/store.js')).newBoardId())
+    await page.goto(`/b/${id}`)
+    await expect(page.getByText('Board not found')).toBeVisible()
+})
+
+test('a board deleted while open shows Board not found', async ({ page }) => {
+    await page.goto('/')
+    const id = await createTestBoard(page)
+    await page.goto(`/b/${id}`)
+    await expect(page.locator('#app')).toBeVisible()
+    await deleteBoardDoc(page, id)
+    await expect(page.getByText('Board not found')).toBeVisible()
 })

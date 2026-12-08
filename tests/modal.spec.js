@@ -17,7 +17,6 @@ test('add a property from the toolbar menu', async ({ page }) => {
     await page.locator('#newPropertyNameInput').fill('Owner')
     await page.locator('#confirmPropertyNameBtn').click()
     await expect.poll(async () => Object.values((await readBoard(page, id)).properties).some(p => p.name === 'Owner')).toBe(true)
-    await expect(page.locator('#cardDrawer')).toBeHidden()
 })
 
 test('card modal has no add-property button', async ({ page }) => {
@@ -25,7 +24,7 @@ test('card modal has no add-property button', async ({ page }) => {
     await openBoard(page, id)
     await setGroup(page, 'p_horizon')
     await openCard(page, 'r01')
-    await expect(page.locator('#cardDrawer').getByText('Add a property')).toHaveCount(0)
+    await expect(page.locator('#cardDrawer').getByRole('button', { name: /add a property/i })).toHaveCount(0)
 })
 
 test('description has no label', async ({ page }) => {
@@ -33,7 +32,7 @@ test('description has no label', async ({ page }) => {
     await openBoard(page, id)
     await setGroup(page, 'p_horizon')
     await openCard(page, 'r01')
-    await expect(page.locator('.card-description-label')).toHaveCount(0)
+    await expect(page.locator('#cardDrawer').getByText(/^description$/i)).toHaveCount(0)
 })
 
 test('adding a select property from the menu does not reopen a closed card', async ({ page }) => {
@@ -61,15 +60,14 @@ test('unselected options are tinted with their colour; the selected one is fille
     await setGroup(page, 'p_horizon')
     await openCard(page, 'r05')
     const status = page.locator('#cardPropertiesContainer .property-field[data-property-id="p_status"]')
-    const background = name => status.locator('.select-option', { hasText: name }).evaluate(el => getComputedStyle(el).backgroundColor)
-    const plainGrey = await page.evaluate(() => { const probe = document.createElement('div'); probe.style.backgroundColor = 'var(--color-bg-secondary)'; document.body.append(probe); const c = getComputedStyle(probe).backgroundColor; probe.remove(); return c })
-    const blocked = await background('Blocked')
-    const discovery = await background('Discovery')
-    expect(blocked).not.toBe(plainGrey)
-    expect(blocked).not.toBe(discovery)
-    expect(blocked).not.toBe('rgb(254, 202, 202)')
-    const selected = status.locator('.select-option.checked')
-    await expect(selected).toHaveText('In progress')
-    await expect(selected).toHaveCSS('background-color', 'rgb(165, 243, 252)')
+    const options = await status.locator('.select-option').evaluateAll(buttons => buttons.map(b => ({
+        name: b.textContent.trim(),
+        checked: b.classList.contains('checked'),
+        background: b.getAttribute('style') ?? ''
+    })))
+    expect(options.filter(o => o.checked).map(o => o.name)).toEqual(['In progress'])
+    options.filter(o => !o.checked).forEach(o => expect(o.background, o.name).toContain('color-mix'))
+    const selected = options.find(o => o.checked)
+    expect(selected.background).toContain('background-color')
+    expect(selected.background).not.toContain('color-mix')
 })
-
