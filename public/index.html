@@ -25,7 +25,6 @@
 			}
 		</script>
 		<script defer src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
-		<script defer src="https://cdn.jsdelivr.net/npm/micromodal/dist/micromodal.min.js"></script>
 	</head>
 	<body>
 		<div id="startScreen" class="screen hidden">
@@ -96,13 +95,47 @@
 				<!-- Columns will be rendered here -->
 			</main>
 
-			<!-- Settings Panel -->
-			<div id="settingsPanel" class="settings-panel hidden">
-				<div class="settings-header">
+			<!-- Drawers: one shared overlay; the card on the left, one right-side drawer at a time -->
+			<div id="drawerOverlay" class="drawer-overlay hidden"></div>
+
+			<div id="cardDrawer" class="drawer drawer-left hidden">
+				<div class="drawer-header card-drawer-header">
+					<input
+						type="text"
+						id="cardTitle"
+						class="card-title-input"
+						placeholder="Untitled"
+					/>
+					<div class="drawer-header-actions">
+						<span id="savedIndicator" class="saved-indicator hidden">Saved</span>
+						<button id="deleteCardBtn" class="btn-icon" title="Delete card" aria-label="Delete card" data-icon="trash-2"></button>
+						<button id="closeCardBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
+					</div>
+				</div>
+				<div class="drawer-body">
+					<div
+						id="cardPropertiesContainer"
+						class="card-properties"
+					>
+						<!-- Properties will be rendered here -->
+					</div>
+					<div class="card-description-section">
+						<textarea
+							id="cardDescription"
+							class="card-description-input"
+							placeholder="Add a description..."
+							rows="4"
+						></textarea>
+					</div>
+				</div>
+			</div>
+
+			<div id="settingsDrawer" class="drawer drawer-right hidden">
+				<div class="drawer-header">
 					<h2>Visible properties</h2>
 					<button id="closeSettingsBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
 				</div>
-				<div class="settings-content">
+				<div class="drawer-body">
 					<div class="settings-section">
 						<div class="settings-section-header">
 							<h3>Shown in board</h3>
@@ -130,140 +163,113 @@
 				</div>
 			</div>
 
-			<!-- Card Detail Modal -->
-			<div id="cardModal" class="modal hidden">
-				<div class="modal-overlay"></div>
-				<div class="modal-content">
-					<div class="modal-header">
+			<div id="propertyEditorDrawer" class="drawer drawer-right hidden">
+				<div class="drawer-header">
+					<h2 id="propertyEditorTitle">Edit Property</h2>
+					<button id="closePropertyEditorBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
+				</div>
+				<div class="drawer-body">
+					<div class="form-group">
+						<label>Property Name</label>
 						<input
 							type="text"
-							id="cardTitle"
-							class="card-title-input"
-							placeholder="Untitled"
+							id="propertyNameInput"
+							placeholder="Property name"
 						/>
-						<div class="modal-header-actions">
-							<span id="savedIndicator" class="saved-indicator hidden">Saved</span>
-							<button id="deleteCardBtn" class="btn-icon" title="Delete card" aria-label="Delete card" data-icon="trash-2"></button>
-							<button id="closeModalBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
-						</div>
 					</div>
-					<div class="modal-body">
-						<div
-							id="cardPropertiesContainer"
-							class="card-properties"
+					<div class="form-group">
+						<label>Type</label>
+						<select id="propertyTypeSelect">
+							<option value="text">Text</option>
+							<option value="number">Number</option>
+							<option value="select">Select</option>
+							<option value="multi-select">
+								Multi-select
+							</option>
+							<option value="date">Date</option>
+							<option value="checkbox">Checkbox</option>
+						</select>
+					</div>
+					<div id="optionsContainer" class="form-group hidden">
+						<label>Options</label>
+						<div id="optionsList" class="options-list"></div>
+						<button id="addOptionBtn" class="btn btn-small btn-secondary" data-icon="plus">
+							Add option
+						</button>
+					</div>
+					<div class="property-actions">
+						<button id="duplicatePropertyBtn" class="btn btn-secondary" data-icon="copy">
+							Duplicate
+						</button>
+						<button
+							id="deletePropertyBtn"
+							class="btn btn-danger"
+							data-icon="trash-2"
 						>
-							<!-- Properties will be rendered here -->
-						</div>
-						<div class="card-description-section">
-							<textarea
-								id="cardDescription"
-								class="card-description-input"
-								placeholder="Add a description..."
-								rows="4"
-							></textarea>
-						</div>
-					</div>
-				</div>
-			</div>
-
-			<!-- Property Editor Modal (for Select/Multi-select configuration) -->
-			<div id="propertyEditorModal" class="modal hidden">
-				<div class="modal-overlay"></div>
-				<div class="modal-content modal-content-sm">
-					<div class="modal-header">
-						<h2 id="propertyEditorTitle">Edit Property</h2>
-						<button id="closePropertyEditorBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
-					</div>
-					<div class="modal-body">
-						<div class="form-group">
-							<label>Property Name</label>
-							<input
-								type="text"
-								id="propertyNameInput"
-								placeholder="Property name"
-							/>
-						</div>
-						<div class="form-group">
-							<label>Type</label>
-							<select id="propertyTypeSelect">
-								<option value="text">Text</option>
-								<option value="number">Number</option>
-								<option value="select">Select</option>
-								<option value="multi-select">
-									Multi-select
-								</option>
-								<option value="date">Date</option>
-								<option value="checkbox">Checkbox</option>
-							</select>
-						</div>
-						<div id="optionsContainer" class="form-group hidden">
-							<label>Options</label>
-							<div id="optionsList" class="options-list"></div>
-							<button id="addOptionBtn" class="btn btn-small btn-secondary" data-icon="plus">
-								Add option
-							</button>
-						</div>
-						<div class="property-actions">
-							<button id="duplicatePropertyBtn" class="btn btn-secondary" data-icon="copy">
-								Duplicate
-							</button>
-							<button
-								id="deletePropertyBtn"
-								class="btn btn-danger"
-								data-icon="trash-2"
-							>
-								Delete
-							</button>
-						</div>
-						<div class="form-actions">
-							<button
-								id="savePropertyBtn"
-								class="btn btn-primary"
-							>
-								Save
-							</button>
-						</div>
-					</div>
-				</div>
-			</div>
-
-			<!-- Property Name Input Modal -->
-			<div id="propertyNameModal" class="modal micromodal-slide" aria-hidden="true">
-				<div class="modal-overlay" data-micromodal-close></div>
-				<div class="modal-content modal-content-sm">
-					<div class="modal-header">
-						<h2>New Property</h2>
-						<button class="close-btn" data-micromodal-close aria-label="Close modal" data-icon="x" data-icon-size="20"></button>
-					</div>
-					<div class="modal-body">
-						<div class="form-group">
-							<label>Property Name</label>
-							<input
-								type="text"
-								id="newPropertyNameInput"
-								placeholder="Enter property name..."
-								class="property-field-input"
-							/>
-						</div>
-						<div class="form-group">
-							<label>Type</label>
-							<select id="newPropertyTypeSelect" class="property-field-input">
-								<option value="text">Text</option>
-								<option value="number">Number</option>
-								<option value="select">Select</option>
-								<option value="multi-select">Multi-select</option>
-								<option value="date">Date</option>
-								<option value="checkbox">Checkbox</option>
-							</select>
-						</div>
+							Delete
+						</button>
 					</div>
 					<div class="form-actions">
-						<button id="cancelPropertyNameBtn" class="btn" data-micromodal-close>
+						<button
+							id="savePropertyBtn"
+							class="btn btn-primary"
+						>
+							Save
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<div id="propertyNameDrawer" class="drawer drawer-right hidden">
+				<div class="drawer-header">
+					<h2>New Property</h2>
+					<button id="closePropertyNameBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
+				</div>
+				<div class="drawer-body">
+					<div class="form-group">
+						<label>Property Name</label>
+						<input
+							type="text"
+							id="newPropertyNameInput"
+							placeholder="Enter property name..."
+							class="property-field-input"
+						/>
+					</div>
+					<div class="form-group">
+						<label>Type</label>
+						<select id="newPropertyTypeSelect" class="property-field-input">
+							<option value="text">Text</option>
+							<option value="number">Number</option>
+							<option value="select">Select</option>
+							<option value="multi-select">Multi-select</option>
+							<option value="date">Date</option>
+							<option value="checkbox">Checkbox</option>
+						</select>
+					</div>
+					<div class="form-actions">
+						<button id="cancelPropertyNameBtn" class="btn drawer-cancel">
 							Cancel
 						</button>
 						<button id="confirmPropertyNameBtn" class="btn btn-primary">
 							Create
 						</button>
+					</div>
+				</div>
+			</div>
+
+			<div id="importDrawer" class="drawer drawer-right hidden">
+				<div class="drawer-header">
+					<h2>Import database?</h2>
+					<button id="closeImportBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
+				</div>
+				<div class="drawer-body">
+					<p class="import-warning">This will replace your current database:</p>
+					<ul id="importStats" class="import-stats"></ul>
+					<p class="import-info">Would you like to download a backup before importing?</p>
+					<div class="form-actions import-actions">
+						<button id="importCancelBtn" class="btn drawer-cancel">Cancel</button>
+						<button id="importBackupBtn" class="btn btn-secondary">Download current &amp; import</button>
+						<button id="importConfirmBtn" class="btn btn-primary">Import without backup</button>
 					</div>
 				</div>
 			</div>

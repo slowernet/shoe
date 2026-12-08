@@ -22,7 +22,7 @@ test('offline banner and blocked editing', async ({ page, context }) => {
     await expect(banner(page)).toHaveText(OFFLINE, { timeout: 5000 })
     expect(await card.evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none')
     await card.locator('.card-title').click({ force: true })
-    await expect(page.locator('#cardModal')).toBeHidden()
+    await expect(page.locator('#cardDrawer')).toBeHidden()
 
     await context.setOffline(false)
     await expect(banner(page)).toBeHidden({ timeout: 30000 })
@@ -60,7 +60,7 @@ test('offline drop writes nothing', async ({ page, context }) => {
         document.body.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
     }, JSON.stringify(sample()))
     await page.waitForTimeout(500)
-    await expect(page.locator('.import-confirmation-modal')).toHaveCount(0)
+    await expect(page.locator('#importDrawer')).toBeHidden()
 
     await context.setOffline(false)
     await expect(banner(page)).toBeHidden({ timeout: 30000 })
@@ -106,7 +106,7 @@ test('open modal controls disabled while offline', async ({ page, context }) => 
     await expect(page.locator('#cardTitle')).toBeDisabled()
     await expect(page.locator('#cardDescription')).toBeDisabled()
     await expect(page.locator('#deleteCardBtn')).toBeDisabled()
-    await expect(page.locator('#closeModalBtn')).toBeEnabled()
+    await expect(page.locator('#closeCardBtn')).toBeEnabled()
     await context.setOffline(false)
     await expect(banner(page)).toBeHidden({ timeout: 30000 })
     await expect(page.locator('#cardTitle')).toBeEnabled()

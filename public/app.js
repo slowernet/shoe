@@ -29,7 +29,7 @@ class KanbanApp {
         this.setupTheme()
         this.setupEventListeners()
         this.setupStartScreen()
-        this.initMicromodal()
+        this.setupDrawers()
         this.route()
         window.appStarted = true
         qs('#loadFailure').classList.add('hidden')
@@ -129,8 +129,8 @@ class KanbanApp {
     refreshAvailability() {
         const blocked = !this.canWrite()
         document.body.classList.toggle('offline', blocked)
-        qsa('.modal input, .modal textarea, .modal select, .modal button').forEach(control => {
-            if (control.matches('.close-btn, [data-micromodal-close]')) return
+        qsa('.drawer input, .drawer textarea, .drawer select, .drawer button').forEach(control => {
+            if (control.matches('.close-btn, .drawer-cancel')) return
             if (blocked && !control.disabled) {
                 control.disabled = true
                 control.dataset.offlineDisabled = 'true'
@@ -264,20 +264,6 @@ class KanbanApp {
         return property.isTitle ? { ...stored, isTitle: true } : stored
     }
 
-    initMicromodal() {
-        if (typeof MicroModal !== 'undefined') {
-            MicroModal.init({
-                onShow: (modal) => {
-                    if (modal.id === 'propertyNameModal') {
-                        qs('#newPropertyNameInput').focus()
-                        qs('#newPropertyNameInput').value = ''
-                        qs('#newPropertyTypeSelect').value = 'text'
-                    }
-                }
-            })
-        }
-    }
-
     // ===== Theme preference =====
     loadFromStorage() {
         this.theme = localStorage.getItem('kanban_theme') ?? 'light'
@@ -357,34 +343,51 @@ class KanbanApp {
         }
     }
 
-    // ===== Modal helpers =====
-    setupModalClose(modalId) {
-        const modal = qs(modalId)
-        if (!modal) return
-        const closeBtn = modal.querySelector('.close-btn, [data-micromodal-close]')
-        const overlay = modal.querySelector('.modal-overlay')
-        
-        const closeHandler = () => {
-            if (modalId === '#propertyEditorModal') this.propertyEditorBase = null
-            if (modalId === '#cardModal') this.currentCardId = null
-            modal.classList.add('hidden')
-            if (typeof MicroModal !== 'undefined') {
-                MicroModal.close(modalId.substring(1))
-            }
+    // ===== Drawers =====
+    setupDrawers() {
+        this.drawerStack = []
+        const closeButtons = {
+            '#cardDrawer': '#closeCardBtn',
+            '#settingsDrawer': '#closeSettingsBtn',
+            '#propertyEditorDrawer': '#closePropertyEditorBtn',
+            '#propertyNameDrawer': '#closePropertyNameBtn',
+            '#importDrawer': '#closeImportBtn'
         }
-        
-        if (closeBtn) closeBtn.onclick = closeHandler
-        if (overlay) overlay.onclick = closeHandler
+        Object.entries(closeButtons).forEach(([drawer, button]) => { qs(button).onclick = () => this.closeDrawer(drawer) })
+        qs('#drawerOverlay').onclick = () => this.closeTopDrawer()
+        document.addEventListener('keydown', e => {
+            if (e.key !== 'Escape' || !this.drawerStack.length) return
+            // Blur first so a text field being edited fires its change (save) before the drawer closes
+            document.activeElement?.blur?.()
+            this.closeTopDrawer()
+        })
+    }
+
+    openDrawer(selector) {
+        const isRight = drawer => qs(drawer).classList.contains('drawer-right')
+        if (isRight(selector)) this.drawerStack.filter(open => open !== selector && isRight(open)).forEach(open => this.closeDrawer(open))
+        this.drawerStack = [...this.drawerStack.filter(open => open !== selector), selector]
+        qs(selector).classList.remove('hidden')
+        qs('#drawerOverlay').classList.remove('hidden')
+    }
+
+    closeDrawer(selector) {
+        if (selector === '#cardDrawer') this.currentCardId = null
+        if (selector === '#propertyEditorDrawer') this.propertyEditorBase = null
+        qs(selector).classList.add('hidden')
+        this.drawerStack = this.drawerStack.filter(open => open !== selector)
+        qs('#drawerOverlay').classList.toggle('hidden', this.drawerStack.length === 0)
+    }
+
+    closeTopDrawer() {
+        const top = this.drawerStack.at(-1)
+        if (top) this.closeDrawer(top)
     }
 
     // ===== Settings panel =====
     setupSettingsPanelListeners() {
         qs('#settingsBtn').onclick = () => {
             this.openSettingsPanel()
-        }
-
-        qs('#closeSettingsBtn').onclick = () => {
-            this.closeSettingsPanel()
         }
 
         qs('#hideAllBtn').onclick = () => {
@@ -397,14 +400,8 @@ class KanbanApp {
     }
 
     openSettingsPanel() {
-        const panel = qs('#settingsPanel')
-        panel.classList.remove('hidden')
+        this.openDrawer('#settingsDrawer')
         this.renderPropertiesSettings()
-    }
-
-    closeSettingsPanel() {
-        const panel = qs('#settingsPanel')
-        panel.classList.add('hidden')
     }
 
     renderPropertiesSettings() {
@@ -575,38 +572,6 @@ class KanbanApp {
     // ===== Shared helpers =====
     isSelectType(type) {
         return type === 'select' || type === 'multi-select'
-    }
-
-    closeModal(modal) {
-        if (typeof modal === 'string') {
-            const modalEl = qs(modal)
-            if (modalEl) modalEl.classList.add('hidden')
-        } else {
-            if (modal.parentNode) {
-                modal.parentNode.removeChild(modal)
-            }
-        }
-    }
-
-    createModal(title, bodyContent, actions) {
-        const modal = el('div', { class: 'modal' })
-        const overlay = el('div', { class: 'modal-overlay' })
-        const content = el('div', { class: 'modal-content modal-content-sm' })
-        
-        const header = el('div', { class: 'modal-header' }, el('h2', { text: title }))
-        const body = el('div', { class: 'modal-body' }, ...bodyContent)
-        const actionContainer = el('div', { class: 'form-actions' }, ...actions)
-        
-        content.appendChild(header)
-        content.appendChild(body)
-        content.appendChild(actionContainer)
-        
-        modal.appendChild(overlay)
-        modal.appendChild(content)
-        
-        overlay.onclick = () => this.closeModal(modal)
-        
-        return modal
     }
 }
 

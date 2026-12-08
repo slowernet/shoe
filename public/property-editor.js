@@ -16,8 +16,7 @@ export const propertyEditorMethods = {
     },
 
     closePropertyEditor() {
-        this.propertyEditorBase = null
-        qs('#propertyEditorModal').classList.add('hidden')
+        this.closeDrawer('#propertyEditorDrawer')
     },
 
     createOptionItem(item, onDelete) {
@@ -104,8 +103,7 @@ export const propertyEditorMethods = {
         toggleOptions()
         typeSelect.onchange = toggleOptions
 
-        const modal = qs('#propertyEditorModal')
-        modal.classList.remove('hidden')
+        this.openDrawer('#propertyEditorDrawer')
     },
 
     renderOptionsEditor() {
@@ -251,7 +249,6 @@ export const propertyEditorMethods = {
     },
 
     setupPropertyEditorListeners() {
-        this.setupModalClose('#propertyEditorModal')
         qs('#savePropertyBtn').onclick = () => {
             if (!this.currentPropertyId) return
 
@@ -264,10 +261,6 @@ export const propertyEditorMethods = {
             this.saveProperty(this.currentPropertyId, name, type, this.optionDraft)
             
             this.updateGroupByDropdown()
-            
-            if (this.currentCardId) {
-                this.openCardModal(this.currentCardId)
-            }
             this.renderBoard()
         }
 
@@ -294,11 +287,7 @@ export const propertyEditorMethods = {
                 [...(property.columnOrder || [])]
             )
 
-            qs('#propertyEditorModal').classList.add('hidden')
             this.updateGroupByDropdown()
-            if (this.currentCardId) {
-                this.openCardModal(this.currentCardId)
-            }
         }
 
         qs('#deletePropertyBtn').onclick = () => {

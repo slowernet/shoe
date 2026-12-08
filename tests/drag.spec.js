@@ -22,7 +22,7 @@ test('dragging a card selects no text and does not open it', async ({ page }) =>
     await dragCard(page, 'r01', 'Now')
     await expect(page.locator('.cards-list[data-column-key="Now"] .card[data-record-id="r01"]')).toBeVisible()
     expect(await page.evaluate(() => window.getSelection().toString())).toBe('')
-    await expect(page.locator('#cardModal')).toBeHidden()
+    await expect(page.locator('#cardDrawer')).toBeHidden()
 })
 
 test('clicking a card still opens it', async ({ page }) => {
@@ -30,7 +30,7 @@ test('clicking a card still opens it', async ({ page }) => {
     await openBoard(page, id)
     await setGroup(page, 'p_horizon')
     await page.locator('.card[data-record-id="r01"] .card-title').click()
-    await expect(page.locator('#cardModal')).toBeVisible()
+    await expect(page.locator('#cardDrawer')).toBeVisible()
 })
 
 const startDragByTitle = async (page, cardId) => {
@@ -91,5 +91,5 @@ test('a click with a small wobble still opens the card', async ({ page }) => {
     await page.mouse.down()
     await page.mouse.move(title.x + 12, title.y + 6)
     await page.mouse.up()
-    await expect(page.locator('#cardModal')).toBeVisible()
+    await expect(page.locator('#cardDrawer')).toBeVisible()
 })

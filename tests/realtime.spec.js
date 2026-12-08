@@ -83,7 +83,7 @@ test('option rename refreshes open modal', async ({ page }) => {
 
     await expect(statusButton(other, 'Doing')).toBeVisible()
     await expect(statusButton(other, 'In progress')).toHaveCount(0)
-    await expect(other.locator('#cardModal')).toBeVisible()
+    await expect(other.locator('#cardDrawer')).toBeVisible()
 })
 
 test('editor closes on remote change', async ({ page }) => {
@@ -95,7 +95,7 @@ test('editor closes on remote change', async ({ page }) => {
     await renameOption(page, 'Blocked', 'Stuck')
 
     await expect.poll(() => dialogs.map(d => d.message)).toEqual(['Someone else changed "Status". Reopen it to see their changes.'])
-    await expect(other.locator('#propertyEditorModal')).toBeHidden()
+    await expect(other.locator('#propertyEditorDrawer')).toBeHidden()
     await other.waitForTimeout(1500)
     const statuses = (await readCards(page, id)).map(c => c.values.p_status)
     expect(statuses).not.toContain('Blocked')
@@ -112,7 +112,7 @@ test('own save shows no alert', async ({ page }) => {
     await openEditor(page, 'r05', 'Status')
     await renameOption(page, 'Shipped', 'Released')
     await expect.poll(async () => (await page.evaluate(() => window.app.getProperty('p_status').options))).toContain('Released')
-    await page.locator('#cardModal .close-btn').click()
+    await page.locator('#cardDrawer .close-btn').click()
 
     await openEditor(page, 'r05', 'Effort')
     await page.locator('#deletePropertyBtn').click()
@@ -136,7 +136,7 @@ test('editor stays open on unrelated change', async ({ page }) => {
     }, id)
     await expect.poll(async () => other.evaluate(() => window.app.getProperty('p_status').columnOrder)).toEqual(['Shipped', 'Blocked'])
 
-    await expect(other.locator('#propertyEditorModal')).toBeVisible()
+    await expect(other.locator('#propertyEditorDrawer')).toBeVisible()
     expect(dialogs).toEqual([])
 })
 
@@ -145,7 +145,7 @@ test('open card deleted remotely closes modal', async ({ page }) => {
     await bothOnBoard(page, id)
     await openCard(other, 'r05')
     await page.evaluate(() => window.app.deleteRecord('r05'))
-    await expect(other.locator('#cardModal')).toBeHidden()
+    await expect(other.locator('#cardDrawer')).toBeHidden()
 })
 
 test('remote change during drag waits', async ({ page }) => {

@@ -31,13 +31,13 @@ export const field = (page, name) => page.locator('#cardPropertiesContainer .pro
 
 export const openCard = async (page, cardId) => {
     await page.locator(`.card[data-record-id="${cardId}"] .card-title`).click()
-    await expect(page.locator('#cardModal')).toBeVisible()
+    await expect(page.locator('#cardDrawer')).toBeVisible()
 }
 
 export const openEditor = async (page, cardId, propertyName) => {
     await openCard(page, cardId)
     await field(page, propertyName).locator('.property-field-label').click()
-    await expect(page.locator('#propertyEditorModal')).toBeVisible()
+    await expect(page.locator('#propertyEditorDrawer')).toBeVisible()
 }
 
 export const record = (page, id) => page.evaluate(id => window.app.getRecord(id), id)

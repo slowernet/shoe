@@ -114,50 +114,22 @@ export const importExportMethods = {
     showImportConfirmation(file) {
         const cardCount = this.records.length
         const propertyCount = this.schema.filter(p => !p.isTitle).length
-        
-        const bodyContent = [
-            el('p', { 
-                class: 'import-warning',
-                text: 'This will replace your current database:'
-            }),
-            el('ul', { class: 'import-stats' },
-                el('li', { text: `${cardCount} ${this.pluralize(cardCount, 'card')}` }),
-                el('li', { text: `${propertyCount} custom ${this.pluralize(propertyCount, 'property', 'properties')}` })
-            ),
-            el('p', { 
-                class: 'import-info',
-                text: 'Would you like to download a backup before importing?'
-            })
-        ]
-        
-        const actions = [
-            el('button', { 
-                class: 'btn',
-                text: 'Cancel',
-                onclick: () => this.closeModal(modal)
-            }),
-            el('button', { 
-                class: 'btn btn-secondary',
-                text: 'Download current & import',
-                onclick: () => {
-                    this.downloadCurrentDatabase()
-                    this.loadFromFile(file)
-                    this.closeModal(modal)
-                }
-            }),
-            el('button', { 
-                class: 'btn btn-primary',
-                text: 'Import without backup',
-                onclick: () => {
-                    this.loadFromFile(file)
-                    this.closeModal(modal)
-                }
-            })
-        ]
-        
-        const modal = this.createModal('Import database?', bodyContent, actions)
-        modal.classList.add('import-confirmation-modal')
-        document.body.appendChild(modal)
+        qs('#importStats').replaceChildren(
+            el('li', { text: `${cardCount} ${this.pluralize(cardCount, 'card')}` }),
+            el('li', { text: `${propertyCount} custom ${this.pluralize(propertyCount, 'property', 'properties')}` })
+        )
+        const close = () => this.closeDrawer('#importDrawer')
+        qs('#importCancelBtn').onclick = close
+        qs('#importBackupBtn').onclick = () => {
+            this.downloadCurrentDatabase()
+            this.loadFromFile(file)
+            close()
+        }
+        qs('#importConfirmBtn').onclick = () => {
+            this.loadFromFile(file)
+            close()
+        }
+        this.openDrawer('#importDrawer')
     },
 
     downloadCurrentDatabase() {
