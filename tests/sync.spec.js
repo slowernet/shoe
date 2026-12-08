@@ -116,7 +116,7 @@ test('column New card keeps the column value', async ({ page }) => {
     await setGroup(page, 'p_status')
     await page.locator('.column[data-column-key="Blocked"] .new-card-button').click()
     await expect.poll(async () => (await readCards(page, id)).filter(c => c.values.p_status === 'Blocked').length).toBe(1)
-    await page.locator('#cardModal .close-btn').first().click()
+    await page.locator('#cardDrawer .close-btn').first().click()
     await setGroup(page, 'p_external')
     const before = (await readCards(page, id)).filter(c => c.values.p_external === false).length
     await page.locator('.column[data-column-key="false"] .new-card-button').click()
@@ -143,7 +143,7 @@ test('new card text fields start empty', async ({ page }) => {
     const id = await createSampleBoard(page)
     await openBoard(page, id)
     await page.locator('#newCardBtn').click()
-    await expect(page.locator('#cardModal')).toBeVisible()
+    await expect(page.locator('#cardDrawer')).toBeVisible()
     const input = field(page, 'Success metric').locator('input')
     await expect(input).toHaveValue('')
     await input.fill('Activation +5%')

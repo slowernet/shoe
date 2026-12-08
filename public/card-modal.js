@@ -1,6 +1,6 @@
 export const cardModalMethods = {
     refreshOpenCard() {
-        if (this.currentCardId && !qs('#cardModal').classList.contains('hidden')) this.updateCardModal(this.getRecord(this.currentCardId))
+        if (this.currentCardId && !qs('#cardDrawer').classList.contains('hidden')) this.updateCardModal(this.getRecord(this.currentCardId))
     },
 
     saveCardAndRender() {
@@ -64,8 +64,14 @@ export const cardModalMethods = {
     },
 
     closeCardModal() {
-        qs('#cardModal').classList.add('hidden')
-        this.currentCardId = null
+        this.closeDrawer('#cardDrawer')
+    },
+
+    openPropertyNameDrawer() {
+        qs('#newPropertyNameInput').value = ''
+        qs('#newPropertyTypeSelect').value = 'text'
+        this.openDrawer('#propertyNameDrawer')
+        qs('#newPropertyNameInput').focus()
     },
 
     createSimpleInput(record, property, type, valueTransform) {
@@ -156,8 +162,7 @@ export const cardModalMethods = {
 
         this.buildCardProperties(record)
 
-        const modal = qs('#cardModal')
-        modal.classList.remove('hidden')
+        this.openDrawer('#cardDrawer')
     },
 
     createPropertyFieldElement(record, property) {
@@ -206,7 +211,6 @@ export const cardModalMethods = {
     },
 
     setupCardModalListeners() {
-        this.setupModalClose('#cardModal')
         qs('#cardTitle').onchange = () => {
             if (this.currentCardId) {
                 this.updateRecord(this.currentCardId, {
@@ -237,9 +241,8 @@ export const cardModalMethods = {
             }
         }
 
-        qs('#addPropertyBtn').onclick = () => {
-            MicroModal.show('propertyNameModal')
-        }
+        qs('#addPropertyBtn').onclick = () => this.openPropertyNameDrawer()
+        qs('#cancelPropertyNameBtn').onclick = () => this.closeDrawer('#propertyNameDrawer')
 
         qs('#confirmPropertyNameBtn').onclick = () => {
             const name = qs('#newPropertyNameInput').value.trim()
@@ -247,10 +250,8 @@ export const cardModalMethods = {
             if (name) {
                 const property = this.addProperty(name, type, [])
                 this.updateGroupByDropdown()
-                if (this.isSelectType(type)) {
-                    this.openPropertyEditorModal(null, property)
-                }
-                MicroModal.close('propertyNameModal')
+                if (this.isSelectType(type)) this.openPropertyEditorModal(null, property)
+                else this.closeDrawer('#propertyNameDrawer')
             }
         }
 
