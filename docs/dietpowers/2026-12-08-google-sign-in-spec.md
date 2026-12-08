@@ -11,10 +11,10 @@ Make boards private. People sign in with Google (Firebase Authentication); a boa
 - Firebase JS SDK **13.4.0** from gstatic, ES modules, no build step: `https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js`, `.../firebase-firestore.js`, `.../firebase-auth.js`.
 - Sign-in uses `signInWithPopup(auth, new GoogleAuthProvider())`. No redirect flow; `authDomain` stays `shoe-slowernet.firebaseapp.com`.
 - Emails are compared lowercased everywhere (client writes and rules).
-- Board document fields added: `name` (string), `ownerEmail` (lowercased string), `memberEmails` (array of lowercased strings, always containing `ownerEmail`). Default name: `Untitled board`.
+- Board document fields added: `name` (string), `ownerEmail` (lowercased string), `memberEmails` (array of lowercased strings, always containing `ownerEmail`). Default name: `Board from <date>`, the board's creation date formatted with `toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })` (for example `Board from Dec 8, 2026`). A board without a stored `name` displays that text computed from its `createdAt`, or `Untitled board` if it has no `createdAt`.
 - Roles: owner (everything, including invite, remove, delete board) and editors (everything except changing `ownerEmail` or `memberEmails`, and deleting the board). Ownership transfer is out of scope.
 - An email is valid if, after trimming, it contains exactly one `@` with at least one character on each side.
-- Tests: `firebase-admin` as a dev dependency in `tests/package.json`; the service-account key path comes from `GOOGLE_APPLICATION_CREDENTIALS`; the key file is never committed.
+- Tests: `firebase-admin` as a dev dependency in `tests/package.json`; the service-account key lives at `.secrets/service-account.json` (gitignored, mode 600, never committed, never deployed: Hosting serves only `public/`); tests use `GOOGLE_APPLICATION_CREDENTIALS` if it is set, otherwise that path.
 - UI text, exact:
     - Sign-in button: `Sign in with Google`
     - Sign-in errors: `Sign-in was cancelled` (popup closed), `Allow pop-ups to sign in` (popup blocked), `Couldn't sign in: <message>` (other)
@@ -26,6 +26,8 @@ Make boards private. People sign in with Google (Firebase Authentication); a boa
     - Board list empty state: `No boards yet`
 - Code follows `CLAUDE.md` (no semicolons, `el()`/`qs()`, no user text in `innerHTML`, 4-space indentation).
 
+> **Changed 2026-12-08:** (1) default board name uses the creation date (from `Untitled board` to `Board from <date>`), with a display fallback for unnamed boards; (2) `claimBoard` sets only `ownerEmail` and `memberEmails` (from also writing a default name when missing); (3) the test key lives at `.secrets/service-account.json` in the repo, gitignored (from a file outside the repo named only by `GOOGLE_APPLICATION_CREDENTIALS`). Why: Eliot asked for date-based default names and moved the key into an ignored repo folder; a two-argument `claimBoard` could not know whether a name was missing without an extra read. Approved by Eliot (\"Default name should use board creation date\", \"display fallback\", \"move to an ignored area in the repo\").
+
 ## Design
 
 ### Modules
@@ -33,12 +35,14 @@ Make boards private. People sign in with Google (Firebase Authentication); a boa
 | File | Change |
 |---|---|
 | `public/auth.js` (new) | The only code that talks to Firebase Auth. Exports `auth` (the Auth instance, used by test helpers), `signIn()` → Promise (popup sign-in), `signOut()` → Promise, `onUserChange(callback)` → unsubscribe (callback receives `{ email, name, photoURL }` with `email` lowercased, or `null`), `currentEmail()` → lowercased email or `null`. Uses the app exported by `store.js`. |
-| `public/store.js` | Exports `app`. `createBoard(properties, cards, ownerEmail)` writes `name: 'Untitled board'`, `ownerEmail`, `memberEmails: [ownerEmail]`. New `listMyBoards(email)` → Promise of `[{ id, name, ownerEmail, createdAt }]` from `where('memberEmails', 'array-contains', email)`. New `claimBoard(boardId, email)` → `updateDoc` setting `ownerEmail: email`, `memberEmails: [email]`, and `name: 'Untitled board'` if the board has no name. `subscribe`'s `onBoard` passes the whole board document data (`{ name, ownerEmail, memberEmails, properties }`) instead of only `properties`, and its change check compares the JSON of `name`, `ownerEmail`, `memberEmails` and `properties` together (so renames and membership changes reach open boards). New `getBoard(boardId)` → Promise of `{ exists, data }` (one read, used before subscribing). The `setBoard` batch op becomes an update of `properties` only (`batch.update(boardRef, { properties })`), so imports keep `name`, `ownerEmail` and `memberEmails`; owners and editors can import. |
+| `public/store.js` | Exports `app`. `createBoard(properties, cards, ownerEmail)` writes `name: 'Board from <today>'` (see Constraints), `ownerEmail`, `memberEmails: [ownerEmail]`. New `listMyBoards(email)` → Promise of `[{ id, name, ownerEmail, createdAt }]` from `where('memberEmails', 'array-contains', email)`. New `claimBoard(boardId, email)` → `updateDoc` setting `ownerEmail: email` and `memberEmails: [email]` only; unnamed boards rely on the display fallback. `subscribe`'s `onBoard` passes the whole board document data (`{ name, ownerEmail, memberEmails, properties }`) instead of only `properties`, and its change check compares the JSON of `name`, `ownerEmail`, `memberEmails` and `properties` together (so renames and membership changes reach open boards). New `getBoard(boardId)` → Promise of `{ exists, data }` (one read, used before subscribing). The `setBoard` batch op becomes an update of `properties` only (`batch.update(boardRef, { properties })`), so imports keep `name`, `ownerEmail` and `memberEmails`; owners and editors can import. |
 | `public/sharing.js` (new method group) | Sharing drawer and board-name editing, attached to `KanbanApp` like the other method groups. |
 | `public/app.js` | Waits for the first `onUserChange` before routing; shows the sign-in screen when signed out; start screen lists boards; claims ownerless boards on open; handles the no-access screen; menu gains Share and Sign out; hides Delete board for non-owners. |
 | `public/index.html`, `public/style.css` | Sign-in screen, board list, no-access screen, toolbar board name, Share drawer, menu items. |
 | `firestore.rules` | See Security rules. |
 | `tests/` | `firebase-admin` dev dependency; helpers rewritten as described under Testing; existing tests sign in; new tests (see Success criteria). |
+
+> **Changed 2026-12-08:** default name, `claimBoard` and test key location; see the note under Constraints.
 
 ### Data model
 
@@ -112,13 +116,13 @@ The exact rule text may be adjusted in the plan if the rules compiler rejects a 
 
 1. Enable the Google sign-in provider: https://console.firebase.google.com/project/shoe-slowernet/authentication/providers (Add new provider → Google → Enable, choose a support email, Save).
 2. Allow the Auth APIs on the browser key: https://console.cloud.google.com/apis/credentials?project=shoe-slowernet → "Browser key (auto created by Firebase)" → API restrictions: add **Identity Toolkit API** and **Token Service API** (keep Cloud Firestore API) → Save.
-3. Create a service-account key for tests: https://console.firebase.google.com/project/shoe-slowernet/settings/serviceaccounts/adminsdk → Generate new private key. Store the JSON file outside the repo (for example `~/.config/shoe/service-account.json`) and set `export GOOGLE_APPLICATION_CREDENTIALS=~/.config/shoe/service-account.json` in the shell that runs the tests.
+3. Create a service-account key for tests: https://console.firebase.google.com/project/shoe-slowernet/settings/serviceaccounts/adminsdk → Generate new private key. Store it as `.secrets/service-account.json` in the repo (gitignored; done 2026-12-08). Tests find it there; `GOOGLE_APPLICATION_CREDENTIALS` overrides the path if set.
 
 Console labels are described from memory and may differ slightly.
 
 ### Testing
 
-- **Admin helpers (Node, bypass rules):** `tests/helpers.js` initializes `firebase-admin` with `GOOGLE_APPLICATION_CREDENTIALS` and uses its Firestore for database `shoe-test` (`getFirestore(adminApp, 'shoe-test')`). `createTestBoard({ properties, cards, owner, members })` writes the board with `name`, `ownerEmail: owner` and `memberEmails: members ?? [owner]`; `owner: null` writes an ownerless board (no `ownerEmail`, no `memberEmails`). `readBoard`, `readCards`, `readRawCards`, `deleteBoardDoc` and `cleanupBoards` read and delete through the Admin SDK. Cleanup behaviour (one board at a time, untracked only after success) is unchanged.
+- **Admin helpers (Node, bypass rules):** `tests/helpers.js` initializes `firebase-admin` with the key from `GOOGLE_APPLICATION_CREDENTIALS` or `.secrets/service-account.json` and uses its Firestore for database `shoe-test` (`getFirestore(adminApp, 'shoe-test')`). `createTestBoard({ properties, cards, owner, members })` writes the board with `name`, `ownerEmail: owner` and `memberEmails: members ?? [owner]`; `owner: null` writes an ownerless board (no `ownerEmail`, no `memberEmails`). `readBoard`, `readCards`, `readRawCards`, `deleteBoardDoc` and `cleanupBoards` read and delete through the Admin SDK. Cleanup behaviour (one board at a time, untracked only after success) is unchanged.
 - **Signing in a page:** `signInAs(page, email)` gets or creates the Auth user in Node (`getUserByEmail`, else `createUser({ uid, email, emailVerified: true })` with a deterministic uid derived from the email, treating `auth/uid-already-exists` and `auth/email-already-exists` as success), mints `createCustomToken(uid)`, then in the page imports `auth` from `/auth.js` and calls `signInWithCustomToken(auth, token)`. Because any auth change after load reloads the page, the helper does not wait in the old page context: it waits for the resulting navigation, then for the signed-in screen (the start screen, or the board the URL names).
 - **Rules tests:** use an in-page client app signed in with `signInWithCustomToken` on that app's own Auth instance, so its requests carry the test user's token.
 - **Existing rules tests:** `tests/rules.spec.js` tests that rely on link-only access ("reading a board by its exact ID is allowed") are replaced by criteria 7 and 8; its other tests switch to the signed-in in-page client.
@@ -132,15 +136,17 @@ Console labels are described from memory and may differ slightly.
 | Board name | any non-empty string after trim | empty reverts to the previous name |
 | Signed-in token | Google account with verified email | unverified email: rules deny all board access; the start screen list is empty and boards show no-access |
 | Board document | member / ownerless / not member / missing | board / claim then board / no-access screen / `Board not found` |
-| `GOOGLE_APPLICATION_CREDENTIALS` (tests) | path to a service-account JSON | tests that need sign-in fail at setup with a message naming the variable |
+| Test key (`GOOGLE_APPLICATION_CREDENTIALS`, else `.secrets/service-account.json`) | path to a service-account JSON | tests that need sign-in fail at setup with a message naming both locations |
 
 ## Success criteria
+
+> **Changed 2026-12-08:** criterion 3's default name; see the note under Constraints.
 
 Each is a Playwright test against the Hosting emulator and `shoe-test`, using `signInAs`, unless noted.
 
 1. Signed out, `/` and `/b/<id>` show `Sign in with Google` and no board content.
 2. After `signInAs(page, owner)`, the start screen lists the test's boards owned by or shared with `owner`, newest first among them, and does not list the test's board created for `outsider` only (assertions check only the test's own board IDs).
-3. `New board` creates a board with `name: 'Untitled board'`, `ownerEmail: a`, `memberEmails: [a]`.
+3. `New board` creates a board with `name: 'Board from <today>'`, `ownerEmail: a`, `memberEmails: [a]`.
 4. The owner invites `b`; after `signInAs(page2, b)`, `b` sees the board in the list and can open and edit a card.
 5. The owner removes `b`; `b`'s open board switches to `You don't have access to this board`, and `b`'s list no longer shows it.
 6. A signed-in non-member opening a board's link sees `You don't have access to this board`.
