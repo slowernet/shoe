@@ -9,10 +9,13 @@ class KanbanApp {
         this.viewState = {
             groupBy: null
         }
+        this.hidden = []
+        this.latestFromCache = {}
+        this.serverSeen = {}
         this.currentCardId = null
         this.currentPropertyId = null
         this.theme = 'light'
-        
+
         this.init()
     }
 
@@ -45,6 +48,104 @@ class KanbanApp {
 
     startBoard() {
         this.showScreen('loading')
+        this.loadViewSettings()
+        this.unsubscribe = store.subscribe(this.boardId, {
+            onBoard: p => this.applyRemoteBoard(p),
+            onCards: c => this.applyRemoteCards(c),
+            onStatus: s => this.applyStatus(s),
+            onError: e => this.handleListenerError(e)
+        })
+    }
+
+    applyRemoteBoard(properties) {
+        if (properties === null) return this.showScreen('notFound')
+        this.schema = Object.entries(properties)
+            .map(([id, property]) => ({ id, ...property, visible: !this.hidden.includes(id) }))
+            .sort((a, b) => a.order - b.order)
+        if (this.viewState.groupBy && !this.getProperty(this.viewState.groupBy)) this.viewState.groupBy = null
+        this.boardReceived = true
+        this.updateGroupByDropdown()
+        this.render()
+    }
+
+    applyRemoteCards(cards) {
+        this.records = cards.map(({ id, title, description, position, values }) => ({
+            id,
+            title: title ?? '',
+            description: description ?? '',
+            position: position ?? 0,
+            values: values ?? {}
+        }))
+        this.render()
+        const pending = this.pendingOpenCardId
+        if (pending && this.getRecord(pending)) {
+            this.pendingOpenCardId = null
+            this.openCardModal(pending)
+        } else if (this.currentCardId && !qs('#cardModal').classList.contains('hidden')) {
+            this.refreshCardModal()
+        }
+    }
+
+    applyStatus({ source, fromCache }) {
+        this.latestFromCache[source] = fromCache
+        this.serverSeen[source] ||= !fromCache
+        if (!this.boardShown && this.boardReceived && this.serverSeen.board && this.serverSeen.cards) {
+            this.boardShown = true
+            this.showScreen('board')
+        }
+    }
+
+    handleListenerError(error) {
+        console.error(error)
+        this.showBanner(`Can't reach the board: ${error.message}. Reload to try again.`)
+    }
+
+    viewSettingsKey() {
+        return `kanban_view_${this.boardId}`
+    }
+
+    loadViewSettings() {
+        let saved = {}
+        try {
+            saved = JSON.parse(localStorage.getItem(this.viewSettingsKey())) ?? {}
+        } catch {
+            saved = {}
+        }
+        this.viewState = { groupBy: saved.groupBy ?? null }
+        this.hidden = Array.isArray(saved.hidden) ? saved.hidden : []
+    }
+
+    saveViewSettings() {
+        localStorage.setItem(this.viewSettingsKey(), JSON.stringify({ groupBy: this.viewState.groupBy, hidden: this.hidden }))
+    }
+
+    write(fn) {
+        const promise = fn()
+        promise.catch(e => this.handleWriteError(e))
+        return promise
+    }
+
+    handleWriteError(error) {
+        console.error(error)
+        this.showBanner(`Couldn't save your last change: ${error.message}`, 5000)
+    }
+
+    showBanner(text, hideAfter = 0) {
+        const banner = qs('#banner')
+        banner.textContent = text
+        banner.classList.remove('hidden')
+        clearTimeout(this.bannerTimer)
+        if (hideAfter) this.bannerTimer = setTimeout(() => banner.classList.add('hidden'), hideAfter)
+    }
+
+    toStoredCard(record) {
+        const values = Object.fromEntries(Object.entries(record.values ?? {}).filter(([, v]) => v !== undefined))
+        return {
+            title: record.title ?? '',
+            description: record.description ?? '',
+            position: record.position ?? 0,
+            values
+        }
     }
 
     setupStartScreen() {
@@ -168,48 +269,64 @@ class KanbanApp {
         }
     }
 
-    addProperty(name, type = 'text', options = [], optionColors = {}) {
+    addProperty(name, type = 'text', options = [], optionColors = {}, columnOrder = []) {
+        const order = Math.max(-1, ...this.schema.map(p => p.order ?? 0)) + 1
         const property = {
             id: this.generateId(),
             name,
             type,
             visible: true,
-            order: this.schema.length,
+            order,
             options: this.isSelectType(type) ? options : [],
             optionColors,
-            columnOrder: []
+            columnOrder
         }
-        this.schema.push(property)
-        this.saveToStorage()
+        this.write(() => store.updateBoard(this.boardId, { [`properties.${property.id}`]: this.toStoredProperty(property, order) }))
         return property
     }
 
     deleteProperty(propertyId) {
         const property = this.getProperty(propertyId)
         if (!property || property.isTitle) return
-        
-        this.schema = this.schema.filter(p => p.id !== propertyId)
-        this.records.forEach(record => {
-            delete record.values[propertyId]
-        })
-        this.saveToStorage()
+        const ops = [
+            { kind: 'updateBoard', data: { [`properties.${propertyId}`]: store.deleteField() } },
+            ...this.records
+                .filter(r => r.values[propertyId] !== undefined)
+                .map(r => ({ kind: 'updateCard', cardId: r.id, data: { [`values.${propertyId}`]: store.deleteField() } }))
+        ]
+        this.write(() => store.commitBatch(this.boardId, ops))
     }
 
-    updateProperty(propertyId, updates) {
+    saveProperty(propertyId, name, type, draft) {
         const property = this.getProperty(propertyId)
         if (!property) return
+        const stored = this.toStoredProperty(property, 0)
+        const copies = structuredClone(this.records)
+        const changed = new Map()
+        let next = { name, type, options: [], optionColors: stored.optionColors, columnOrder: stored.columnOrder }
 
-        // Handle type changes with data conversion
-        if (updates.type && updates.type !== property.type) {
-            this.convertPropertyType(propertyId, property.type, updates.type)
+        if (this.isSelectType(type)) {
+            const { options, optionColors, columnOrder, changedValues } = this.applyOptionChanges(property, draft, copies)
+            next = { ...next, options, optionColors, columnOrder }
+            changedValues.forEach(({ cardId, value }) => changed.set(cardId, value))
+        }
+        if (type !== property.type) {
+            this.convertPropertyType(propertyId, property.type, type, copies).forEach(({ cardId, value }) => changed.set(cardId, value))
         }
 
-        Object.assign(property, updates)
-        this.saveToStorage()
+        const boardFields = Object.fromEntries(Object.entries(next)
+            .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(stored[key]))
+            .map(([key, value]) => [`properties.${propertyId}.${key}`, value]))
+        const ops = [
+            ...(Object.keys(boardFields).length ? [{ kind: 'updateBoard', data: boardFields }] : []),
+            ...[...changed].map(([cardId, value]) => ({ kind: 'updateCard', cardId, data: { [`values.${propertyId}`]: value } }))
+        ]
+        if (ops.length) this.write(() => store.commitBatch(this.boardId, ops))
     }
 
-    convertPropertyType(propertyId, oldType, newType) {
-        this.records.forEach(record => {
+    convertPropertyType(propertyId, oldType, newType, records) {
+        const changedValues = []
+        records.forEach(record => {
             const value = record.values[propertyId]
             if (value === null || value === undefined) return
 
@@ -241,7 +358,9 @@ class KanbanApp {
             }
 
             record.values[propertyId] = converted
+            if (JSON.stringify(converted) !== JSON.stringify(value)) changedValues.push({ cardId: record.id, value: converted })
         })
+        return changedValues
     }
 
     getProperty(propertyId) {
@@ -255,36 +374,18 @@ class KanbanApp {
     }
 
     // ===== Record Management =====
-    createRecord(title = '') {
-        const record = {
-            id: this.generateId(),
-            title,
-            description: '',
-            values: {},
-            position: 0
-        }
-        
-        // Initialize values for all properties
-        this.schema.forEach(property => {
-            if (property.isTitle) return
-            record.values[property.id] = null
-        })
-
-        this.records.push(record)
-        this.saveToStorage()
-        return record
+    createRecord(values = {}) {
+        const id = this.generateId()
+        this.write(() => store.setCard(this.boardId, { id, ...this.toStoredCard({ title: '', values }) }))
+        return id
     }
 
     updateRecord(recordId, updates) {
-        const record = this.getRecord(recordId)
-        if (!record) return
-        Object.assign(record, updates)
-        this.saveToStorage()
+        this.write(() => store.updateCard(this.boardId, recordId, updates))
     }
 
     deleteRecord(recordId) {
-        this.records = this.records.filter(r => r.id !== recordId)
-        this.saveToStorage()
+        this.write(() => store.deleteCard(this.boardId, recordId))
     }
 
     getRecord(recordId) {
@@ -292,11 +393,7 @@ class KanbanApp {
     }
 
     setRecordPropertyValue(recordId, propertyId, value) {
-        const record = this.getRecord(recordId)
-        if (record) {
-            record.values[propertyId] = value
-            this.saveToStorage()
-        }
+        this.write(() => store.updateCard(this.boardId, recordId, { [`values.${propertyId}`]: value }))
     }
 
     // ===== Board Logic =====
@@ -730,12 +827,9 @@ class KanbanApp {
         newCardBtn.className = 'new-card-button'
         newCardBtn.innerHTML = `${icon('plus', 14)} New card`
         newCardBtn.onclick = () => {
-            const record = this.createRecord()
             const groupProperty = this.getProperty(this.viewState.groupBy)
-            if (groupProperty && columnKey !== '__empty__') {
-                this.setRecordPropertyValue(record.id, groupProperty.id, this.columnKeyToValue(groupProperty, columnKey))
-            }
-            this.openCardModal(record.id)
+            const values = groupProperty && columnKey !== '__empty__' ? { [groupProperty.id]: this.columnKeyToValue(groupProperty, columnKey) } : {}
+            this.pendingOpenCardId = this.createRecord(values)
         }
 
         columnEl.appendChild(header)
@@ -939,7 +1033,7 @@ class KanbanApp {
         })
     }
 
-    applyOptionChanges(property, draft) {
+    applyOptionChanges(property, draft, records) {
         const kept = draft.map(i => ({ ...i, value: i.value.trim() || i.original })).filter(i => i.value)
         const keptValues = new Set(kept.map(i => i.value))
         const renames = new Map(kept.filter(i => i.original != null).map(i => [i.original, i.value]))
@@ -947,17 +1041,21 @@ class KanbanApp {
         const mapValue = v => removed.has(v) ? null : (renames.get(v) ?? v)
         const mapList = list => [...new Set(list.map(mapValue).filter(v => v !== null))]
 
-        this.records.forEach(record => {
+        const changedValues = []
+        records.forEach(record => {
             const value = record.values[property.id]
             if (value === null || value === undefined) return
             const mapped = Array.isArray(value) ? mapList(value) : mapValue(value)
-            record.values[property.id] = Array.isArray(mapped) && mapped.length === 0 ? null : mapped
+            const next = Array.isArray(mapped) && mapped.length === 0 ? null : mapped
+            record.values[property.id] = next
+            if (JSON.stringify(next) !== JSON.stringify(value)) changedValues.push({ cardId: record.id, value: next })
         })
-        property.columnOrder = mapList(property.columnOrder || [])
 
         return {
             options: [...new Set(kept.map(i => i.value))],
-            optionColors: Object.fromEntries(kept.filter(i => i.color).map(i => [i.value, i.color]))
+            optionColors: Object.fromEntries(kept.filter(i => i.color).map(i => [i.value, i.color])),
+            columnOrder: mapList(property.columnOrder || []),
+            changedValues
         }
     }
 
@@ -1007,17 +1105,39 @@ class KanbanApp {
         toggle.type = 'checkbox'
         toggle.className = 'property-item-toggle'
         toggle.checked = property.visible
-        toggle.onchange = () => {
-            property.visible = toggle.checked
-            this.saveToStorage()
-            this.renderPropertiesSettings()
-            this.renderBoard()
-        }
+        toggle.onchange = () => this.setHidden(toggle.checked ? this.hidden.filter(id => id !== property.id) : [...this.hidden, property.id])
 
         item.appendChild(label)
         item.appendChild(toggle)
 
         return item
+    }
+
+    setHidden(hidden) {
+        this.hidden = hidden
+        this.schema.forEach(p => { p.visible = !hidden.includes(p.id) })
+        this.saveViewSettings()
+        this.renderPropertiesSettings()
+        this.renderBoard()
+    }
+
+    async runSteps(steps) {
+        for (const step of steps) {
+            const promise = this.write(step)
+            if (!promise) return false
+            try {
+                await promise
+            } catch {
+                return false
+            }
+        }
+        return true
+    }
+
+    async deleteBoard() {
+        const deletes = this.records.map(r => ({ kind: 'deleteCard', cardId: r.id }))
+        const done = await this.runSteps([() => store.commitBatch(this.boardId, deletes), () => store.deleteBoardDoc(this.boardId)])
+        if (done) location.assign('/')
     }
 
     // ===== Event Listeners =====
@@ -1035,14 +1155,17 @@ class KanbanApp {
         // Toolbar
         qs('#groupBySelect').onchange = (e) => {
             this.viewState.groupBy = e.target.value || null
-            this.saveToStorage()
+            this.saveViewSettings()
             this.renderBoard()
             this.updateGroupByDropdown()
         }
 
         qs('#newCardBtn').onclick = () => {
-            const record = this.createRecord()
-            this.openCardModal(record.id)
+            this.pendingOpenCardId = this.createRecord()
+        }
+
+        qs('#copyLinkBtn').onclick = () => {
+            navigator.clipboard.writeText(location.href).then(() => this.showBanner('Link copied', 2000))
         }
 
         qs('#settingsBtn').onclick = () => {
@@ -1054,23 +1177,11 @@ class KanbanApp {
         }
 
         qs('#hideAllBtn').onclick = () => {
-            this.schema.forEach(property => {
-                if (!property.isTitle) {
-                    property.visible = false
-                }
-            })
-            this.saveToStorage()
-            this.renderPropertiesSettings()
-            this.renderBoard()
+            this.setHidden(this.schema.filter(p => !p.isTitle).map(p => p.id))
         }
 
         qs('#showAllBtn').onclick = () => {
-            this.schema.forEach(property => {
-                property.visible = true
-            })
-            this.saveToStorage()
-            this.renderPropertiesSettings()
-            this.renderBoard()
+            this.setHidden([])
         }
 
         qs('#exportBtn').onclick = () => {
@@ -1100,32 +1211,16 @@ class KanbanApp {
             
             const count = this.records.length
             if (confirm(`Delete all ${count} ${this.pluralize(count, 'card')}? This cannot be undone.`)) {
-                this.records = []
-                this.saveToStorage()
-                this.renderBoard()
+                const deletes = this.records.map(r => ({ kind: 'deleteCard', cardId: r.id }))
+                this.write(() => store.commitBatch(this.boardId, deletes))
             }
         }
 
-        qs('#deleteDatabaseBtn').onclick = () => {
+        qs('#deleteBoardBtn').onclick = () => {
             const cardCount = this.records.length
             const propertyCount = this.schema.filter(p => !p.isTitle).length
-            
-            if (confirm(`Delete entire database?\n\nThis will remove:\n- ${cardCount} ${this.pluralize(cardCount, 'card')}\n- ${propertyCount} custom ${this.pluralize(propertyCount, 'property', 'properties')}\n- All settings\n\nThis cannot be undone.`)) {
-                // Clear all data
-                localStorage.removeItem('kanban_schema')
-                localStorage.removeItem('kanban_records')
-                localStorage.removeItem('kanban_view')
-                
-                // Reset to defaults
-                this.schema = [this.createTitleProperty()]
-                this.records = []
-                this.viewState = { groupBy: null }
-                
-                this.saveToStorage()
-                this.renderBoard()
-                this.updateGroupByDropdown()
-                
-                alert('Database deleted. Starting fresh!')
+            if (confirm(`Delete this board for everyone?\n\nThis will remove:\n- ${cardCount} ${this.pluralize(cardCount, 'card')}\n- ${propertyCount} custom ${this.pluralize(propertyCount, 'property', 'properties')}\n\nThis cannot be undone.`)) {
+                this.deleteBoard()
             }
         }
 
@@ -1158,7 +1253,6 @@ class KanbanApp {
                 this.deleteRecord(this.currentCardId)
                 qs('#cardModal').classList.add('hidden')
                 this.currentCardId = null
-                this.renderBoard()
             }
         }
 
@@ -1200,9 +1294,7 @@ class KanbanApp {
 
             const name = qs('#propertyNameInput').value
             const type = qs('#propertyTypeSelect').value
-            const optionUpdates = this.isSelectType(type) ? this.applyOptionChanges(property, this.optionDraft) : { options: [] }
-
-            this.updateProperty(this.currentPropertyId, { name, type, ...optionUpdates })
+            this.saveProperty(this.currentPropertyId, name, type, this.optionDraft)
             this.closeModal('#propertyEditorModal')
             
             this.updateGroupByDropdown()
@@ -1227,14 +1319,13 @@ class KanbanApp {
             const property = this.getProperty(this.currentPropertyId)
             if (!property) return
 
-            const copy = this.addProperty(
+            this.addProperty(
                 property.name + ' (copy)',
                 property.type,
                 property.options ? [...property.options] : [],
-                { ...property.optionColors }
+                { ...property.optionColors },
+                [...(property.columnOrder || [])]
             )
-            copy.columnOrder = [...(property.columnOrder || [])]
-            this.saveToStorage()
 
             qs('#propertyEditorModal').classList.add('hidden')
             this.updateGroupByDropdown()
@@ -1254,10 +1345,6 @@ class KanbanApp {
             if (confirm(`Delete property "${property.name}"?`)) {
                 this.deleteProperty(this.currentPropertyId)
                 qs('#propertyEditorModal').classList.add('hidden')
-                if (this.currentCardId) {
-                    this.openCardModal(this.currentCardId)
-                }
-                this.renderBoard()
             }
         }
 
@@ -1334,28 +1421,36 @@ class KanbanApp {
         this.downloadJSON(json, `kanban-backup-${this.getTimestampForFilename()}.json`)
     }
 
-    loadFromFile(file) {
-        const reader = new FileReader()
-        reader.onload = (event) => {
-            try {
-                const data = JSON.parse(event.target.result)
-                this.validateImportData(data)
-                this.normalizeImportedData(data)
-                
-                this.schema = data.schema
-                this.records = data.records
-                this.viewState = data.viewState || { groupBy: null }
-                this.saveToStorage()
-                this.updateGroupByDropdown()
-                this.render()
-                
-                const cardCount = this.records.length
-                alert(`Database loaded successfully!\n${cardCount} ${this.pluralize(cardCount, 'card')} imported`)
-            } catch (error) {
-                alert('Error loading JSON: ' + error.message)
-            }
+    async loadFromFile(file) {
+        let data
+        try {
+            data = JSON.parse(await file.text())
+            this.validateImportData(data)
+            this.normalizeImportedData(data)
+        } catch (error) {
+            alert('Error loading JSON: ' + error.message)
+            return
         }
-        reader.readAsText(file)
+        const properties = Object.fromEntries(data.schema.map((p, i) => [p.id, this.toStoredProperty(p, i)]))
+        const ops = [
+            { kind: 'setBoard', data: { properties } },
+            ...this.records.map(r => ({ kind: 'deleteCard', cardId: r.id })),
+            ...data.records.map(r => ({ kind: 'setCard', cardId: r.id, data: this.toStoredCard(r) }))
+        ]
+        const promise = this.write(() => store.commitBatch(this.boardId, ops))
+        if (!promise) return
+        try {
+            await promise
+        } catch (error) {
+            this.showBanner(`Import stopped partway: ${error.message}. Import the file again to finish.`, 5000)
+            return
+        }
+        this.viewState.groupBy = data.viewState?.groupBy ?? null
+        this.saveViewSettings()
+        this.updateGroupByDropdown()
+        this.render()
+        const cardCount = data.records.length
+        alert(`Database loaded successfully!\n${cardCount} ${this.pluralize(cardCount, 'card')} imported`)
     }
 
     setupDragAndDrop() {
@@ -1427,9 +1522,7 @@ class KanbanApp {
                     const columns = Array.from(columnsWrapper.querySelectorAll('.column'))
                     const newOrder = columns.map(col => col.dataset.columnKey).filter(key => key !== '__empty__')
                     
-                    // Save the order
-                    property.columnOrder = newOrder
-                    this.saveToStorage()
+                    this.write(() => store.updateBoard(this.boardId, { [`properties.${property.id}.columnOrder`]: newOrder }))
                 }
             })
         }
@@ -1450,25 +1543,18 @@ class KanbanApp {
                     const record = this.getRecord(recordId)
                     if (!record) return
 
-                    // Update groupBy field if moving between columns
+                    const updates = new Map()
                     const groupProperty = this.getProperty(this.viewState.groupBy)
                     if (sourceColumn !== destColumn && groupProperty) {
                         const value = this.columnKeyToValue(groupProperty, destColumn, record.values[groupProperty.id], sourceColumn)
-                        this.setRecordPropertyValue(recordId, groupProperty.id, value)
+                        updates.set(recordId, { [`values.${groupProperty.id}`]: value })
                     }
-
-                    // Update positions within column
-                    const cardsInDest = Array.from(evt.to.querySelectorAll('.card'))
-                    cardsInDest.forEach((cardEl, index) => {
-                        const id = cardEl.dataset.recordId
-                        const rec = this.getRecord(id)
-                        if (rec) {
-                            rec.position = index
-                        }
+                    Array.from(evt.to.querySelectorAll('.card')).forEach((cardEl, index) => {
+                        const rec = this.getRecord(cardEl.dataset.recordId)
+                        if (rec && rec.position !== index) updates.set(rec.id, { ...updates.get(rec.id), position: index })
                     })
-
-                    this.saveToStorage()
-                    this.render()
+                    const ops = [...updates].map(([cardId, data]) => ({ kind: 'updateCard', cardId, data }))
+                    if (ops.length) this.write(() => store.commitBatch(this.boardId, ops))
                 }
             })
         })
@@ -1510,6 +1596,17 @@ class KanbanApp {
         if (!data.schema || !data.records) {
             throw new Error('Invalid JSON format: missing schema or records')
         }
+        const checkIds = (items, label) => {
+            const seen = new Set()
+            items.forEach(item => {
+                const id = item?.id
+                if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id) || /^__.*__$/.test(id)) throw new Error(`Invalid ${label} ID: ${JSON.stringify(id)}`)
+                if (seen.has(id)) throw new Error(`Duplicate ${label} ID: ${id}`)
+                seen.add(id)
+            })
+        }
+        checkIds(data.schema, 'property')
+        checkIds(data.records, 'record')
         return true
     }
 
@@ -1525,7 +1622,7 @@ class KanbanApp {
             
             // Collect values from records that aren't already in options
             data.records.forEach(record => {
-                const value = record.values[property.id]
+                const value = record.values?.[property.id]
                 if (value === null || value === undefined) return
                 
                 if (Array.isArray(value)) {

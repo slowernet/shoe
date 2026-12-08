@@ -168,7 +168,15 @@ Departure: the `Delete database...` handler still clears legacy localStorage key
 - `new board offline`: `context.setOffline(true)` after load; `New board` is disabled. Fails if the `navigator.onLine` check is missing.
 - Command: `npm --prefix tests test -- routing.spec.js`
 
-### - [ ] Task 4: Board data from Firestore, writes for every action, per-person view settings
+### - [x] Task 4: Board data from Firestore, writes for every action, per-person view settings
+
+Departure: `loadFromFile` is `async` and reads with `file.text()` instead of `FileReader`, so callers and tests can await the import.
+Departure: a shared `#banner` element and `showBanner(text, hideAfter)` were added now (write errors, import-partial, `Link copied`); `handleListenerError` shows its banner only. Task 6 adds offline styling and `listenerFailed`.
+Departure: `Copy link` confirms with the banner (`Link copied`, 2 seconds) instead of the card modal's saved indicator, which is not visible on the board.
+Departure: `updateProperty` was removed; the property editor's Save calls a new `saveProperty(propertyId, name, type, draft)` that builds the batch.
+Departure: `addProperty` sets `order` to the highest existing `order` plus one instead of `schema.length`, so orders stay unique after deletions.
+Departure: the Delete board confirmation text says "Delete this board for everyone?" and no longer mentions settings.
+Departure: board-level test helpers (`createSampleBoard`, `openBoard`, `setGroup`, `field`, `openCard`, `openEditor`, `record`, `importJSON`) live in `tests/board-helpers.js`.
 
 **Files:** modify `app.js`, `index.html`; create `tests/sync.spec.js`, `tests/import.spec.js`.
 

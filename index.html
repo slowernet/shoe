@@ -39,6 +39,7 @@
 			<p class="screen-text">Board not found</p>
 			<button class="btn btn-primary new-board-btn">New board</button>
 		</div>
+		<div id="banner" class="banner hidden" role="status"></div>
 		<div id="loadFailure" class="load-failure hidden">Couldn't load the app. Check your connection and reload.</div>
 
 		<div id="app" class="hidden">
@@ -56,6 +57,10 @@
 					<div class="dropdown">
 						<button class="btn" data-icon="ellipsis" aria-label="More actions"></button>
 						<div class="dropdown-menu">
+							<button id="copyLinkBtn" class="dropdown-item">
+								Copy link
+							</button>
+							<div class="dropdown-divider"></div>
 							<button id="settingsBtn" class="dropdown-item">
 								Property visibility...
 							</button>
@@ -70,8 +75,8 @@
 							<button id="deleteAllCardsBtn" class="dropdown-item dropdown-item-danger">
 								Delete all cards...
 							</button>
-							<button id="deleteDatabaseBtn" class="dropdown-item dropdown-item-danger">
-								Delete database...
+							<button id="deleteBoardBtn" class="dropdown-item dropdown-item-danger">
+								Delete board...
 							</button>
 							<div class="dropdown-divider"></div>
 							<button id="themeToggleBtn" class="dropdown-item">
