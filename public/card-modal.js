@@ -203,5 +203,64 @@ export const cardModalMethods = {
 
         field.appendChild(valueContainer)
         return field
+    },
+
+    setupCardModalListeners() {
+        this.setupModalClose('#cardModal')
+        qs('#cardTitle').onchange = () => {
+            if (this.currentCardId) {
+                this.updateRecord(this.currentCardId, {
+                    title: qs('#cardTitle').value.trim()
+                })
+                this.showSavedIndicator()
+                this.renderBoard()
+            }
+        }
+
+        qs('#cardDescription').onchange = () => {
+            if (this.currentCardId) {
+                this.updateRecord(this.currentCardId, {
+                    description: qs('#cardDescription').value || ''
+                })
+                this.showSavedIndicator()
+            }
+        }
+
+        qs('#deleteCardBtn').onclick = () => {
+            if (!this.currentCardId) return
+            const record = this.getRecord(this.currentCardId)
+            if (!record) return
+            
+            if (confirm(`Delete "${record.title || 'Untitled'}"?`)) {
+                this.deleteRecord(this.currentCardId)
+                this.closeCardModal()
+            }
+        }
+
+        qs('#addPropertyBtn').onclick = () => {
+            MicroModal.show('propertyNameModal')
+        }
+
+        qs('#confirmPropertyNameBtn').onclick = () => {
+            const name = qs('#newPropertyNameInput').value.trim()
+            const type = qs('#newPropertyTypeSelect').value
+            if (name) {
+                const property = this.addProperty(name, type, [])
+                this.updateGroupByDropdown()
+                if (this.isSelectType(type)) {
+                    this.openPropertyEditorModal(null, property)
+                }
+                MicroModal.close('propertyNameModal')
+                if (this.currentCardId) {
+                    this.openCardModal(this.currentCardId)
+                }
+            }
+        }
+
+        qs('#newPropertyNameInput').onkeypress = (e) => {
+            if (e.key === 'Enter') {
+                qs('#confirmPropertyNameBtn').click()
+            }
+        }
     }
 }

@@ -66,6 +66,7 @@ class KanbanApp {
         })
     }
 
+    // ===== Snapshots and connection state =====
     applyRemoteBoard(properties) {
         if (properties === null) return this.showScreen('notFound')
         this.schema = Object.entries(properties)
@@ -146,6 +147,7 @@ class KanbanApp {
         if (this.bannerKind === 'offline') this.hideBanner()
     }
 
+    // ===== Per-person view settings =====
     viewSettingsKey() {
         return `kanban_view_${this.boardId}`
     }
@@ -165,6 +167,7 @@ class KanbanApp {
         localStorage.setItem(this.viewSettingsKey(), JSON.stringify({ groupBy: this.viewState.groupBy, hidden: this.hidden }))
     }
 
+    // ===== Writes and banners =====
     write(fn) {
         if (!this.canWrite()) return
         const promise = fn()
@@ -206,6 +209,7 @@ class KanbanApp {
         }
     }
 
+    // ===== Start screen =====
     setupStartScreen() {
         const buttons = [qs('#newBoardBtn'), ...qsa('.new-board-btn')]
         const syncOnline = () => buttons.forEach(b => { b.disabled = !navigator.onLine || this.creatingBoard })
@@ -272,7 +276,7 @@ class KanbanApp {
         }
     }
 
-    // ===== Storage Management =====
+    // ===== Theme preference =====
     loadFromStorage() {
         this.theme = localStorage.getItem('kanban_theme') ?? 'light'
     }
@@ -281,7 +285,7 @@ class KanbanApp {
         localStorage.setItem('kanban_theme', this.theme)
     }
 
-    // ===== Property Management =====
+    // ===== Properties and records =====
     createTitleProperty() {
         return {
             id: this.generateId(),
@@ -303,7 +307,6 @@ class KanbanApp {
         )
     }
 
-    // ===== Record Management =====
     createRecord(values = {}) {
         const id = this.generateId()
         this.write(() => store.setCard(this.boardId, { id, ...this.toStoredCard({ title: '', values }) }))
@@ -326,7 +329,7 @@ class KanbanApp {
         this.write(() => store.updateCard(this.boardId, recordId, { [`values.${propertyId}`]: value }))
     }
 
-    // ===== Theme Management =====
+    // ===== Theme and saved indicator =====
     setupTheme() {
         const htmlElement = document.documentElement
         if (this.theme === 'dark') {
@@ -352,12 +355,7 @@ class KanbanApp {
         }
     }
 
-    // ===== Helper Methods =====
-    saveAndRender() {
-        this.saveToStorage()
-        this.renderBoard()
-    }
-
+    // ===== Modal helpers =====
     setupModalClose(modalId) {
         const modal = qs(modalId)
         if (!modal) return
@@ -376,7 +374,25 @@ class KanbanApp {
         if (overlay) overlay.onclick = closeHandler
     }
 
-    // ===== Settings Panel =====
+    // ===== Settings panel =====
+    setupSettingsPanelListeners() {
+        qs('#settingsBtn').onclick = () => {
+            this.openSettingsPanel()
+        }
+
+        qs('#closeSettingsBtn').onclick = () => {
+            this.closeSettingsPanel()
+        }
+
+        qs('#hideAllBtn').onclick = () => {
+            this.setHidden(this.schema.filter(p => !p.isTitle).map(p => p.id))
+        }
+
+        qs('#showAllBtn').onclick = () => {
+            this.setHidden([])
+        }
+    }
+
     openSettingsPanel() {
         const panel = qs('#settingsPanel')
         panel.classList.remove('hidden')
@@ -438,6 +454,7 @@ class KanbanApp {
         this.renderBoard()
     }
 
+    // ===== Board deletion =====
     async runSteps(steps) {
         for (const step of steps) {
             const promise = this.write(step)
@@ -457,7 +474,7 @@ class KanbanApp {
         if (done) location.assign('/')
     }
 
-    // ===== Event Listeners =====
+    // ===== Event listeners =====
     setupEventListeners() {
         // Drag and drop for JSON import
         this.setupDragAndDrop()
@@ -469,7 +486,15 @@ class KanbanApp {
             }
         })
 
-        // Toolbar
+        this.setupToolbarListeners()
+        this.setupMenuListeners()
+        this.setupSettingsPanelListeners()
+        this.setupCardModalListeners()
+        this.setupPropertyEditorListeners()
+        this.updateGroupByDropdown()
+    }
+
+    setupToolbarListeners() {
         qs('#groupBySelect').onchange = (e) => {
             this.viewState.groupBy = e.target.value || null
             this.saveViewSettings()
@@ -480,25 +505,11 @@ class KanbanApp {
         qs('#newCardBtn').onclick = () => {
             this.pendingOpenCardId = this.createRecord()
         }
+    }
 
+    setupMenuListeners() {
         qs('#copyLinkBtn').onclick = () => {
             navigator.clipboard.writeText(location.href).then(() => this.showBanner('Link copied', 2000))
-        }
-
-        qs('#settingsBtn').onclick = () => {
-            this.openSettingsPanel()
-        }
-
-        qs('#closeSettingsBtn').onclick = () => {
-            this.closeSettingsPanel()
-        }
-
-        qs('#hideAllBtn').onclick = () => {
-            this.setHidden(this.schema.filter(p => !p.isTitle).map(p => p.id))
-        }
-
-        qs('#showAllBtn').onclick = () => {
-            this.setHidden([])
         }
 
         qs('#exportBtn').onclick = () => {
@@ -540,132 +551,6 @@ class KanbanApp {
                 this.deleteBoard()
             }
         }
-
-        // Card Modal
-        qs('#cardTitle').onchange = () => {
-            if (this.currentCardId) {
-                this.updateRecord(this.currentCardId, {
-                    title: qs('#cardTitle').value.trim()
-                })
-                this.showSavedIndicator()
-                this.renderBoard()
-            }
-        }
-
-        qs('#cardDescription').onchange = () => {
-            if (this.currentCardId) {
-                this.updateRecord(this.currentCardId, {
-                    description: qs('#cardDescription').value || ''
-                })
-                this.showSavedIndicator()
-            }
-        }
-
-        qs('#deleteCardBtn').onclick = () => {
-            if (!this.currentCardId) return
-            const record = this.getRecord(this.currentCardId)
-            if (!record) return
-            
-            if (confirm(`Delete "${record.title || 'Untitled'}"?`)) {
-                this.deleteRecord(this.currentCardId)
-                this.closeCardModal()
-            }
-        }
-
-        qs('#addPropertyBtn').onclick = () => {
-            MicroModal.show('propertyNameModal')
-        }
-
-        qs('#confirmPropertyNameBtn').onclick = () => {
-            const name = qs('#newPropertyNameInput').value.trim()
-            const type = qs('#newPropertyTypeSelect').value
-            if (name) {
-                const property = this.addProperty(name, type, [])
-                this.updateGroupByDropdown()
-                if (this.isSelectType(type)) {
-                    this.openPropertyEditorModal(null, property)
-                }
-                MicroModal.close('propertyNameModal')
-                if (this.currentCardId) {
-                    this.openCardModal(this.currentCardId)
-                }
-            }
-        }
-
-        qs('#newPropertyNameInput').onkeypress = (e) => {
-            if (e.key === 'Enter') {
-                qs('#confirmPropertyNameBtn').click()
-            }
-        }
-
-        // Modal close handlers
-        this.setupModalClose('#cardModal')
-        this.setupModalClose('#propertyEditorModal')
-
-        qs('#savePropertyBtn').onclick = () => {
-            if (!this.currentPropertyId) return
-
-            const property = this.getProperty(this.currentPropertyId)
-            if (!property) return
-
-            const name = qs('#propertyNameInput').value
-            const type = qs('#propertyTypeSelect').value
-            this.closePropertyEditor()
-            this.saveProperty(this.currentPropertyId, name, type, this.optionDraft)
-            
-            this.updateGroupByDropdown()
-            
-            if (this.currentCardId) {
-                this.openCardModal(this.currentCardId)
-            }
-            this.renderBoard()
-        }
-
-        qs('#addOptionBtn').onclick = () => {
-            if (!this.currentPropertyId) return
-            this.optionDraft.push({ original: null, value: 'New option' })
-            this.renderOptionsEditor()
-            const input = qs('#optionsList .option-item:last-child input[type="text"]')
-            input.focus()
-            input.select()
-        }
-
-        qs('#duplicatePropertyBtn').onclick = () => {
-            if (!this.currentPropertyId) return
-            const property = this.getProperty(this.currentPropertyId)
-            if (!property) return
-
-            this.closePropertyEditor()
-            this.addProperty(
-                property.name + ' (copy)',
-                property.type,
-                property.options ? [...property.options] : [],
-                { ...property.optionColors },
-                [...(property.columnOrder || [])]
-            )
-
-            qs('#propertyEditorModal').classList.add('hidden')
-            this.updateGroupByDropdown()
-            if (this.currentCardId) {
-                this.openCardModal(this.currentCardId)
-            }
-        }
-
-        qs('#deletePropertyBtn').onclick = () => {
-            if (!this.currentPropertyId) return
-            const property = this.getProperty(this.currentPropertyId)
-            if (!property || property.isTitle) {
-                alert('Cannot delete the Title field')
-                return
-            }
-
-            if (confirm(`Delete property "${property.name}"?`)) {
-                this.closePropertyEditor()
-                this.deleteProperty(this.currentPropertyId)
-            }
-        }
-
-        this.updateGroupByDropdown()
     }
 
     updateGroupByDropdown() {
@@ -684,7 +569,7 @@ class KanbanApp {
         }
     }
 
-    // ===== Utility =====
+    // ===== Shared helpers =====
     isSelectType(type) {
         return type === 'select' || type === 'multi-select'
     }

@@ -248,5 +248,71 @@ export const propertyEditorMethods = {
                 .map(r => ({ kind: 'updateCard', cardId: r.id, data: { [`values.${propertyId}`]: store.deleteField() } }))
         ]
         this.write(() => store.commitBatch(this.boardId, ops))
+    },
+
+    setupPropertyEditorListeners() {
+        this.setupModalClose('#propertyEditorModal')
+        qs('#savePropertyBtn').onclick = () => {
+            if (!this.currentPropertyId) return
+
+            const property = this.getProperty(this.currentPropertyId)
+            if (!property) return
+
+            const name = qs('#propertyNameInput').value
+            const type = qs('#propertyTypeSelect').value
+            this.closePropertyEditor()
+            this.saveProperty(this.currentPropertyId, name, type, this.optionDraft)
+            
+            this.updateGroupByDropdown()
+            
+            if (this.currentCardId) {
+                this.openCardModal(this.currentCardId)
+            }
+            this.renderBoard()
+        }
+
+        qs('#addOptionBtn').onclick = () => {
+            if (!this.currentPropertyId) return
+            this.optionDraft.push({ original: null, value: 'New option' })
+            this.renderOptionsEditor()
+            const input = qs('#optionsList .option-item:last-child input[type="text"]')
+            input.focus()
+            input.select()
+        }
+
+        qs('#duplicatePropertyBtn').onclick = () => {
+            if (!this.currentPropertyId) return
+            const property = this.getProperty(this.currentPropertyId)
+            if (!property) return
+
+            this.closePropertyEditor()
+            this.addProperty(
+                property.name + ' (copy)',
+                property.type,
+                property.options ? [...property.options] : [],
+                { ...property.optionColors },
+                [...(property.columnOrder || [])]
+            )
+
+            qs('#propertyEditorModal').classList.add('hidden')
+            this.updateGroupByDropdown()
+            if (this.currentCardId) {
+                this.openCardModal(this.currentCardId)
+            }
+        }
+
+        qs('#deletePropertyBtn').onclick = () => {
+            if (!this.currentPropertyId) return
+            const property = this.getProperty(this.currentPropertyId)
+            if (!property || property.isTitle) {
+                alert('Cannot delete the Title field')
+                return
+            }
+
+            if (confirm(`Delete property "${property.name}"?`)) {
+                this.closePropertyEditor()
+                this.deleteProperty(this.currentPropertyId)
+            }
+        }
     }
 }
