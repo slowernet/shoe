@@ -459,14 +459,13 @@ body.drag-active::before {
     opacity: 1 !important;
     transition: none;
     box-shadow: 0 12px 28px var(--color-shadow-md);
-    animation: card-rock 1.8s ease-in-out infinite;
+    /* Pendulum: turns only at 5deg and -2deg; the negative delay starts the swing at the resting 2deg */
+    animation: card-rock 0.6s cubic-bezier(0.37, 0, 0.63, 1) -0.327s infinite alternate;
 }
 
 @keyframes card-rock {
-    0% { rotate: 2deg; }
-    33.333% { rotate: 5deg; }
-    66.667% { rotate: -2deg; }
-    100% { rotate: 2deg; }
+    from { rotate: -2deg; }
+    to { rotate: 5deg; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -44,7 +44,7 @@ const draggedCardStyle = page => page.evaluate(() => {
     const el = document.querySelector('.card-dragging')
     if (!el) return null
     const style = getComputedStyle(el)
-    return { animation: style.animationName, rotate: style.rotate, origin: style.transformOrigin, duration: style.animationDuration, width: el.offsetWidth, height: el.offsetHeight }
+    return { animation: style.animationName, rotate: style.rotate, origin: style.transformOrigin, duration: style.animationDuration, delay: style.animationDelay, direction: style.animationDirection, easing: style.animationTimingFunction, width: el.offsetWidth, height: el.offsetHeight }
 })
 
 test('dragged card tilts and rocks', async ({ page }) => {
@@ -57,12 +57,15 @@ test('dragged card tilts and rocks', async ({ page }) => {
     expect(style).not.toBeNull()
     expect(style.animation).toBe('card-rock')
     expect(style.rotate).not.toBe('none')
-    expect(style.duration).toBe('1.8s')
+    expect(style.duration).toBe('0.6s')
+    expect(style.direction).toBe('alternate')
+    expect(style.easing).toBe('cubic-bezier(0.37, 0, 0.63, 1)')
+    expect(style.delay).toBe('-0.327s')
     const stops = await page.evaluate(() => {
         const rule = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).find(r => r instanceof CSSKeyframesRule && r.name === 'card-rock')
         return [...rule.cssRules].map(k => [k.keyText, k.style.rotate])
     })
-    expect(stops).toEqual([['0%', '2deg'], ['33.333%', '5deg'], ['66.667%', '-2deg'], ['100%', '2deg']])
+    expect(stops).toEqual([['0%', '-2deg'], ['100%', '5deg']])
     const [originX, originY] = style.origin.split(' ').map(parseFloat)
     expect(Math.abs(originX - style.width * 0.5)).toBeLessThan(0.5)
     expect(Math.abs(originY - style.height * 0.1)).toBeLessThan(0.5)
