@@ -18,10 +18,12 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
 - Firestore paths: `boards/{boardId}` and `boards/{boardId}/cards/{cardId}`.
 - localStorage keys: `kanban_view_<boardId>` (per-person view settings), `kanban_theme` (global theme, unchanged). Legacy keys read only for download: `kanban_schema`, `kanban_records`, `kanban_view`.
 - Batch size: at most 500 operations per `writeBatch` commit.
+- Development: emulator project `demo-shoe`; hosting emulator port 8888, Firestore emulator port 8080.
 - Remote changes appear in other open windows within 2 seconds on a normal connection.
 - UI text, exact:
     - Offline banner: `Offline, editing paused`
-    - Listener error banner: `Can't reach the board: <message>`
+    - Listener error banner: `Can't reach the board: <message>. Reload to try again.`
+    - Property editor alerts: `Someone else deleted "<name>".` and `Someone else changed "<name>". Reopen it to see their changes.`
     - Write error banner: `Couldn't save your last change: <message>`
     - SDK load failure: `Couldn't load the app. Check your connection and reload.`
     - Loading: `Loading board...`
@@ -37,14 +39,15 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
 | File | Change |
 |---|---|
 | `store.js` (new, ES module) | The only file that talks to Firestore. Initializes the app from `firebase-config.js`, connects to the emulator on `localhost`, generates board IDs, subscribes, writes. |
-| `firebase-config.js` (new, ES module) | `export default { apiKey, authDomain, projectId, appId, ... }`, the public web config. Committed. |
+| `firebase-config.js` (new, ES module) | `export default { apiKey, authDomain, projectId, appId, ... }`, the public web config. Committed. Until the partner supplies a real project, `projectId` is `demo-shoe` and the other values are placeholders. |
 | `app.js` | Loaded as `<script type="module">`, imports `store.js`. Keeps in-memory `schema` and `records` and all rendering. Replaces `saveToStorage()` and direct `localStorage` board writes with `store.js` calls. Adds the start screen, loading, not-found, banners, and per-person view settings. |
-| `index.html` | Root-absolute asset paths (`/style.css`, `/icons.js`, `/app.js`); `type="module"` on `app.js`; start screen and banner markup; `Copy link` menu item; `Delete board...` label. |
+| `index.html` | Root-absolute asset paths (`/style.css`, `/icons.js`, `/app.js`); `type="module"` on `app.js` with an `onerror` handler (see Errors); start screen and banner markup; `Copy link` menu item; `Delete board...` label. |
 | `style.css` | Start screen, banners, `body.offline` styles. |
-| `firebase.json` (new) | Hosting serves the repo root, ignores `firebase.json`, `.firebaserc`, `firestore.rules`, `docs/**`, `samples/**`, `.dietpowers/**`, `.playwright-mcp/**`, `CLAUDE.md`, `**/.*`. Rewrite `/b/**` to `/index.html`. Points Firestore rules at `firestore.rules`. Emulator ports: hosting 5000, firestore 8080. |
-| `.firebaserc` (new) | Default project ID (supplied by the partner). |
+| `firebase.json` (new) | Hosting serves the repo root, ignores `firebase.json`, `.firebaserc`, `firestore.rules`, `docs/**`, `samples/**`, `tmp/**`, `.dietpowers/**`, `.playwright-mcp/**`, `CLAUDE.md`, `*-debug.log`, `**/.*`. Rewrite `/b/**` to `/index.html`. Points Firestore rules at `firestore.rules`. Emulator ports: hosting 8888, firestore 8080 (port 5000 is held by macOS AirPlay Receiver on the partner's machine). |
+| `.firebaserc` (new) | Default project `demo-shoe` until the partner supplies a real project ID; it must equal `projectId` in `firebase-config.js`. |
+| `.gitignore` | Adds `*-debug.log` (emulator logs). |
 | `firestore.rules` (new) | See Security rules. |
-| `CLAUDE.md` | Running section: dev server becomes `firebase emulators:start --only hosting,firestore`; testing notes updated. |
+| `CLAUDE.md` | Running section: dev server becomes `firebase emulators:start --only hosting,firestore` at `http://localhost:8888` (replacing browser-sync on the same port); testing notes updated. |
 
 ### Data model
 
@@ -59,6 +62,7 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
     }
     ```
     `visible` is not stored on the board.
+- `toStoredProperty(property)` in `app.js` converts an in-memory schema entry to the stored object: copies `name`, `type`, `order`; `options` (default `[]`), `optionColors` (default `{}`), `columnOrder` (default `[]`); `isTitle: true` only for the title property; drops `id`, `visible` and any other key. Every board write of a property goes through it, so no `undefined` value reaches Firestore.
 - `boards/{boardId}/cards/{cardId}`: `{ title, description, position, values: { [propertyId]: value } }`. Value types as today: `null` for empty, boolean (checkbox), number, string (text, date `YYYY-MM-DD`, select), array of strings (multi-select).
 - In memory, `app.js` keeps `schema` as today's array (built from `properties`, sorted by `order`, with `visible` filled from per-person settings) and `records` as today's array (built from card documents, `id` = document ID).
 - Per-person settings in `kanban_view_<boardId>`: `{ groupBy: propertyId | null, hidden: [propertyId] }`. Default `{ groupBy: null, hidden: [] }`, so new properties start visible.
@@ -76,13 +80,15 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
 - `newBoardId()` -> string.
 - `createBoard(properties, cards = [])` -> Promise<boardId>: `setDoc(boards/<id>, { version: 1, createdAt: serverTimestamp(), properties })`, then card writes in batches.
 - `subscribe(boardId, { onBoard, onCards, onStatus, onError })` -> unsubscribe function.
-    - `onBoard(properties)` on each board snapshot; `onBoard(null)` when the board document does not exist.
-    - `onCards(cards)` on each cards snapshot, with the full list `[{ id, title, description, position, values }]`.
+    - Both listeners are registered with `{ includeMetadataChanges: true }`.
+    - `onBoard(properties)` on each board snapshot whose data changed; `onBoard(null)` only when the snapshot has `exists() === false` and `metadata.fromCache === false` (the server confirms the board is missing). A missing board reported only from the cache is not passed on.
+    - `onCards(cards)` on each cards snapshot whose data changed (`docChanges().length > 0` or the first snapshot), with the full list `[{ id, title, description, position, values }]`.
+    - Snapshots that change only metadata call `onStatus` and nothing else.
     - `onStatus('online' | 'offline')` when connection state changes (see Online only).
     - `onError(error)` when either listener fails.
 - `updateBoard(boardId, fields)`: `updateDoc` with dot paths, e.g. `{ 'properties.p_x.name': 'Stage' }`; removal uses `deleteField()`.
 - `setCard(boardId, card)`, `updateCard(boardId, cardId, fields)` (dot paths, e.g. `{ 'values.p_status': 'Shipped' }`), `deleteCard(boardId, cardId)`.
-- `commitBatch(boardId, ops)`: `ops` is a list of `{ kind: 'setBoard' | 'updateBoard' | 'setCard' | 'updateCard' | 'deleteCard', cardId?, data? }`, committed in chunks of at most 500.
+- `commitBatch(boardId, ops)`: `ops` is a list of `{ kind: 'setBoard' | 'updateBoard' | 'setCard' | 'updateCard' | 'deleteCard', cardId?, data? }`, committed in chunks of at most 500. `setBoard` writes the full board document `{ version: 1, createdAt: serverTimestamp(), properties }` with `batch.set` and no merge, replacing any existing properties.
 - All write functions return the Firestore promise; `app.js` catches rejections (see Errors).
 
 ### How existing actions map to writes
@@ -100,7 +106,7 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
 | Delete property | `commitBatch`: `updateBoard` `properties.<id>` = `deleteField()`, plus `updateCard` `values.<id>` = `deleteField()` for cards that have a value |
 | Delete all cards | `commitBatch` of `deleteCard` |
 | Delete board | `commitBatch` of `deleteCard` for all cards, then delete `boards/<id>`, then `location.assign('/')` |
-| Import JSON | after `validateImportData`, `normalizeImportedData` and `coerceTypedValues`: `commitBatch` with `setBoard` (properties from the file's schema), `deleteCard` for existing cards, `setCard` for imported cards. The file's `viewState.groupBy` goes into this person's `kanban_view_<boardId>` |
+| Import JSON | after `validateImportData` (extended: record `id`s and property `id`s must be strings matching `^[A-Za-z0-9_-]+$` and unique within the file; otherwise the existing error alert shows and nothing is written), `normalizeImportedData` and `coerceTypedValues`: `commitBatch` with `setBoard` (properties from the file's schema), `deleteCard` for existing cards, `setCard` for imported cards. The file's `viewState.groupBy` goes into this person's `kanban_view_<boardId>` |
 | Export JSON | unchanged; built from memory in today's format |
 | Toggle property visibility, Hide all, Show all, Group by | per-person localStorage only; no Firestore write |
 | Theme | `kanban_theme` only, unchanged |
@@ -110,8 +116,9 @@ Multi-select values are written as the whole array for that field, so the last w
 ### Rendering remote changes
 
 - Each `onBoard`/`onCards` call rebuilds `schema`/`records`, refreshes the group-by dropdown, and calls `renderBoard()`.
-- Card modal open: its fields refresh from the new record, except the element that has focus, which keeps the user's text. If the open card no longer exists, the modal closes.
-- Property editor open: if its property no longer exists, the editor closes and an `alert` says the property was deleted by someone else.
+- Card modal open: fields are updated in place from the new record (title input, description textarea, each property field's value or selected buttons); the field that has focus is skipped and keeps the user's text. The property container is rebuilt only when the set or order of properties changed and no property field has focus. If the open card no longer exists, the modal closes.
+- Card modal event handlers (select buttons, inputs) read the card with `this.getRecord(id)` when the event fires, never a record captured when the field was built.
+- Property editor open: the editor keeps a copy of the property as it was when opened. If a board snapshot shows the property deleted, the editor closes with `alert('Someone else deleted "<name>".')`. If any stored field of the property differs from that copy, the editor closes with `alert('Someone else changed "<name>". Reopen it to see their changes.')`. Unsaved draft edits are discarded in both cases.
 - A drag in progress is not interrupted: while a Sortable drag is active, renders are deferred until it ends, then one render runs.
 
 ### Start screen
@@ -121,15 +128,18 @@ Multi-select values are written as the whole array for that field, so the last w
 
 ### Online only
 
-- The app treats the connection as offline when `navigator.onLine` is false, or when a snapshot arrives with `metadata.fromCache === true` after the first snapshot from the server.
-- It treats the connection as online again after the `online` event and the next snapshot with `metadata.fromCache === false`.
-- Offline: banner `Offline, editing paused`; `body.offline` class sets `pointer-events: none` on the board and toolbar actions, and disables inputs, textareas, selects and buttons inside open modals except close buttons. No writes are attempted while offline.
+- `app.js` listens for the `window` `offline` and `online` events.
+- The app treats the connection as offline after an `offline` event, or when a snapshot arrives with `metadata.fromCache === true` after the first snapshot from the server.
+- It treats the connection as online again when a snapshot arrives with `metadata.fromCache === false` (with `includeMetadataChanges`, Firestore sends one when the connection returns even if no data changed). The `online` event alone does not clear the banner.
+- Offline: banner `Offline, editing paused`; `body.offline` class sets `pointer-events: none` on the board and toolbar actions, and disables inputs, textareas, selects and buttons inside open modals except close buttons.
+- No writes while offline: every `app.js` function that calls a `store.js` write returns early while offline. This covers keyboard activation and the body-level JSON drop handler (`setupDragAndDrop`), which the CSS does not.
+- Loading: `Loading board...` shows until the first snapshot with `metadata.fromCache === false` has arrived for both the board and the cards. While loading and offline, the offline banner shows too.
 
 ### Errors
 
-- Listener error: banner `Can't reach the board: <message>`, editing paused as when offline.
+- Listener error: banner `Can't reach the board: <message>. Reload to try again.`, editing paused as when offline. The app does not resubscribe on its own.
 - Write rejected: `console.error(error)` and banner `Couldn't save your last change: <message>`. Firestore's next snapshot restores the server state; the banner hides after 5 seconds.
-- Firebase SDK import fails (CDN unreachable): the module fails to load; a classic inline script in `index.html` shows `Couldn't load the app. Check your connection and reload.` if `window.app` is not set 10 seconds after `DOMContentLoaded`.
+- Firebase SDK import fails (CDN unreachable): the `<script type="module" src="/app.js">` element's `onerror` handler (fires when any module in the graph fails to load) shows `Couldn't load the app. Check your connection and reload.` A classic inline script also starts a 10-second timer as soon as it runs (not on `DOMContentLoaded`) and shows the same message if `window.app` is still unset, for a CDN that hangs instead of failing.
 - `createBoard` fails: `alert('Couldn't create the board: <message>')`, stay on the start screen.
 
 ### Security rules (`firestore.rules`)
@@ -152,19 +162,19 @@ No `list` rule on `boards`, so board IDs cannot be discovered. Anyone who has a 
 
 ### Development and testing
 
-- Local: `firebase emulators:start --only hosting,firestore`, app at `http://localhost:5000`. `store.js` calls `connectFirestoreEmulator(db, 'localhost', 8080)` when `location.hostname` is `localhost` or `127.0.0.1`.
-- Tests: Playwright against the emulators, using two browser contexts on the same board (see Success criteria).
+- Local: `firebase emulators:start --only hosting,firestore` with project `demo-shoe`, app at `http://localhost:8888`. `store.js` calls `connectFirestoreEmulator(db, 'localhost', 8080)` when `location.hostname` is `localhost` or `127.0.0.1`.
+- Tests: Playwright against the emulators, using two browser contexts on the same board (see Success criteria). Tests that call Firestore directly (criterion 7) do so inside `page.evaluate` by importing the gstatic SDK URLs, initializing their own app with project `demo-shoe` and connecting it to the emulator; `store.js` exposes no test hook.
 
 ## Inputs and failure behavior
 
 | Input | Allowed values | When invalid or failing |
 |---|---|---|
 | URL path | `/`, `/b/<id>` | Non-canonical ID normalized and redirected if 20 `[a-z0-9]` remain, else `Board not found` |
-| Board document | exists / missing | Missing: `Board not found` with `New board` |
+| Board document | exists / missing | Missing as confirmed by the server: `Board not found` with `New board`. Missing only in the cache: keep `Loading board...` and the offline banner |
 | Card document fields | as Data model | Unknown property IDs in `values` are ignored when rendering; missing `title` renders as empty (`?? ''`) |
-| `kanban_view_<boardId>` | JSON `{ groupBy, hidden }` | Unparseable or missing: defaults; a `groupBy` naming a property that no longer exists falls back to `null` |
-| Imported JSON | today's export format | Existing `validateImportData` errors alert as today; nothing is written |
-| Firestore listener | snapshots | Error banner; editing paused |
+| `kanban_view_<boardId>` | JSON `{ groupBy, hidden }` | Unparseable or missing: defaults; a `groupBy` naming a property that no longer exists falls back to `null` in memory only, checked only after the first board snapshot, and never written back |
+| Imported JSON | today's export format, with unique string IDs matching `^[A-Za-z0-9_-]+$` | Error alert as today; nothing is written |
+| Firestore listener | snapshots | Error banner with `Reload to try again.`; editing paused until reload |
 | Firestore write | promise | Rejection: error banner; server state restored by next snapshot |
 | Network | online / offline | Offline banner; editing paused; resumes automatically |
 | Rerun | Reloading a board page resubscribes; `New board` always creates a fresh ID; importing twice replaces the board twice with the same result |
@@ -179,17 +189,22 @@ Each is checked by a Playwright test against the emulators unless noted.
 4. A card dragged to another column in context A appears in that column in context B within 2 seconds, and its stored group-by value has the property's type (boolean for checkbox, number for number, array for multi-select).
 5. Renaming a select option in context A's property editor updates that value on all affected cards in context B, and no card holds the old value.
 6. Changing Group by or hiding a property in context A does not change context B's grouping or visible properties.
-7. From the page, `getDocs(collection(db, 'boards'))` is rejected with `permission-denied`; `getDoc(doc(db, 'boards', 'not-a-valid-id'))` is rejected with `permission-denied`.
+7. In `page.evaluate`, a Firestore client initialized from the gstatic SDK with project `demo-shoe` and connected to the emulator gets `permission-denied` for `getDocs(collection(db, 'boards'))` and for `getDoc(doc(db, 'boards', 'not-a-valid-id'))`.
 8. With context A set offline (`context.setOffline(true)`), the banner `Offline, editing paused` appears within 5 seconds and clicking a card does not open the modal; after `setOffline(false)` the banner disappears and editing works.
 9. Importing `samples/roadmap.json` into a new board results in 32 card documents and 10 non-title properties; Export from that board produces JSON whose `records` and `schema` match the file's apart from `exportedAt` and `visible` flags.
 10. With legacy `kanban_schema`/`kanban_records` set in localStorage, the start screen shows `Download old board`, and the downloaded file passes `validateImportData`.
-11. Editing a card's description in context B while context A changes the same card's Status does not change the text in B's focused textarea.
+11. While context B has unsaved text in a focused card description textarea, and separately in a focused text property input (Success metric), context A changes the same card's Status; B's focused field keeps its text and B's Status buttons show A's new value.
+12. With the Status property editor open in context B, context A renames a Status option and saves; B's editor closes with the "Someone else changed" alert, and no card's Status value changes as a result of B's editor.
+13. With requests to the Firestore emulator blocked in context A (Playwright `page.route` aborting port 8080), opening an existing board's link shows `Loading board...` and never `Board not found` within 15 seconds.
+14. Importing a JSON file with two records sharing an `id`, or a property `id` containing `.`, shows the error alert and leaves the board's documents unchanged.
+15. With context A offline, dropping `samples/roadmap.json` on the page writes nothing: after `setOffline(false)` the board's documents are unchanged.
 
 ## Assumptions
 
 - The partner creates a Firebase project on the Spark (free) plan and supplies the web config and project ID. Until then, `firebase-config.js` holds placeholders and development uses the emulators.
 - Quota: a small team stays well below 50,000 reads and 20,000 writes a day (loading a 32-card board costs about 33 reads per person). **Unverified:** whether exceeding a Spark quota shuts Firestore off for the rest of the day or the rest of the month; sources disagree (see References).
 - **Unverified:** the maximum number of operations per batch is not stated in current docs; 500 per commit is assumed safe.
+- **Unverified by research (from general Firebase knowledge):** a project ID starting with `demo-` runs the emulators without a real Firebase project; `includeMetadataChanges` delivers a `fromCache: false` snapshot when the connection returns with no data change.
 - Browsers in use support ES modules and `crypto.getRandomValues` (all current browsers do).
 - Card `position` and property `columnOrder` are shared board data, not per-person settings (my call during the brainstorm).
 - Abuse protection (App Check, rate limits) is out of scope per "no security beyond a long URL"; tracked as an open item.
