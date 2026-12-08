@@ -33,12 +33,12 @@ Make boards private. People sign in with Google (Firebase Authentication); a boa
 | File | Change |
 |---|---|
 | `public/auth.js` (new) | The only code that talks to Firebase Auth. Exports `signIn()` → Promise (popup sign-in), `signOut()` → Promise, `onUserChange(callback)` → unsubscribe (callback receives `{ email, name, photoURL }` with `email` lowercased, or `null`), `currentEmail()` → lowercased email or `null`. Uses the app exported by `store.js`. |
-| `public/store.js` | Exports `app`. `createBoard(properties, cards, ownerEmail)` writes `name: 'Untitled board'`, `ownerEmail`, `memberEmails: [ownerEmail]`. New `listMyBoards(email)` → Promise of `[{ id, name, ownerEmail, createdAt }]` from `where('memberEmails', 'array-contains', email)`. New `claimBoard(boardId, email)` → `updateDoc` setting `ownerEmail: email`, `memberEmails: [email]`, and `name: 'Untitled board'` if the board has no name. `subscribe`'s `onBoard` passes the whole board document data (`{ name, ownerEmail, memberEmails, properties }`) instead of only `properties`. |
+| `public/store.js` | Exports `app`. `createBoard(properties, cards, ownerEmail)` writes `name: 'Untitled board'`, `ownerEmail`, `memberEmails: [ownerEmail]`. New `listMyBoards(email)` → Promise of `[{ id, name, ownerEmail, createdAt }]` from `where('memberEmails', 'array-contains', email)`. New `claimBoard(boardId, email)` → `updateDoc` setting `ownerEmail: email`, `memberEmails: [email]`, and `name: 'Untitled board'` if the board has no name. `subscribe`'s `onBoard` passes the whole board document data (`{ name, ownerEmail, memberEmails, properties }`) instead of only `properties`. New `getBoard(boardId)` → Promise of `{ exists, data }` (one read, used before subscribing). The `setBoard` batch op becomes an update of `properties` only (`batch.update(boardRef, { properties })`), so imports keep `name`, `ownerEmail` and `memberEmails`; owners and editors can import. |
 | `public/sharing.js` (new method group) | Sharing drawer and board-name editing, attached to `KanbanApp` like the other method groups. |
 | `public/app.js` | Waits for the first `onUserChange` before routing; shows the sign-in screen when signed out; start screen lists boards; claims ownerless boards on open; handles the no-access screen; menu gains Share and Sign out; hides Delete board for non-owners. |
 | `public/index.html`, `public/style.css` | Sign-in screen, board list, no-access screen, toolbar board name, Share drawer, menu items. |
 | `firestore.rules` | See Security rules. |
-| `tests/` | `firebase-admin` dev dependency; `signInAs` helper; existing tests sign in; new tests (see Success criteria). |
+| `tests/` | `firebase-admin` dev dependency; helpers rewritten as described under Testing; existing tests sign in; new tests (see Success criteria). |
 
 ### Data model
 
@@ -88,17 +88,25 @@ The exact rule text may be adjusted in the plan if the rules compiler rejects a 
 - **First load:** show `Loading...` until the first `onUserChange` result, then route.
 - **Signed out (any URL):** sign-in screen with `Sign in with Google`. After sign-in the requested URL loads (start screen or board).
 - **Start screen (signed in, `/`):** the signed-in email, `Sign out`, `New board`, and the list from `listMyBoards`, sorted by `createdAt` newest first (client-side), each row showing the board name and, when not owned by the user, the owner's email; clicking a row opens `/b/<id>`. Empty list shows `No boards yet`. `Download old board` behaviour unchanged.
-- **Board (`/b/<id>`, signed in):** member → board as today. Ownerless → `claimBoard`, then the board opens with the banner `You now own this board`. Not a member (permission denied on the board) → `You don't have access to this board` with `Back to your boards`. Missing → `Board not found`.
+- **Board (`/b/<id>`, signed in):** first read the board document with `getBoard`, before subscribing to anything. Missing → `Board not found`. Permission denied on that read → `You don't have access to this board` with `Back to your boards`. Ownerless → `claimBoard`; on success subscribe and show the banner `You now own this board`; if the claim fails with permission-denied (someone else claimed first) → the no-access screen; any other claim failure → `Couldn't open the board: <message>`. Member → subscribe to the board and its cards as today.
 - **Toolbar:** the board name, edited inline (click to edit, Enter or blur saves via `updateBoard({ name })`, Escape cancels; empty name reverts to the previous name). Menu: `Share...`, `Copy link`, existing items, `Delete board...` only for the owner, then the signed-in email and `Sign out`.
 - **Share drawer (right):** title `Share`; member list with the owner marked `Owner`. Owner sees an email input and `Invite`, and a remove button per editor. Editors see the list without controls. Invite trims and lowercases; invalid → `Enter a valid email address`; an existing member → no change. Writes go through `updateBoard({ memberEmails })` with the full new array.
-- **Removed member:** when a snapshot no longer includes the current user, or a listener returns permission denied, the board shows the no-access screen.
+- **Removed member:** when a board snapshot no longer includes the current user, or the board listener returns permission denied, the board shows the no-access screen.
+- **Board deleted while open:** a board snapshot saying the board does not exist shows `Board not found` and takes precedence: once the board is known to be missing, permission errors from the cards listener are ignored.
+- **Auth changes after load:** the first `onUserChange` result drives routing. Any later change (sign-in, sign-out, a different account, including from another tab) calls `location.reload()`, so no board state survives from one user to the next.
 
 ### Errors
 
 - Popup closed: `Sign-in was cancelled`. Popup blocked: `Allow pop-ups to sign in`. Other sign-in error: `Couldn't sign in: <message>`. All stay on the sign-in screen.
 - Permission denied when opening a board: no-access screen. Permission denied on a write: the existing write-error banner.
-- Signed out elsewhere (`onUserChange(null)`): unsubscribe board listeners and show the sign-in screen.
+- Signed out elsewhere: `onUserChange` fires and the page reloads to the sign-in screen (see Auth changes after load).
 - `listMyBoards` failure: start screen shows `Couldn't load your boards: <message>` with the `New board` button still available.
+
+### Rollout
+
+`firebase.json` applies `firestore.rules` to both `shoe-test` and `shoe-prod`, and the new rules lock out the current (unauthenticated) client.
+- During development, deploy rules to `shoe-test` only (`firebase deploy --only firestore:shoe-test`, or the equivalent target syntax the plan confirms); never deploy them to `shoe-prod` before the new client is live.
+- At release: deploy Hosting first (new client), then the rules to `shoe-prod`. Between the two steps the new client runs against the old open rules, which still allow everything it does.
 
 ### Setup steps for the owner (Eliot)
 
@@ -107,6 +115,13 @@ The exact rule text may be adjusted in the plan if the rules compiler rejects a 
 3. Create a service-account key for tests: https://console.firebase.google.com/project/shoe-slowernet/settings/serviceaccounts/adminsdk → Generate new private key. Store the JSON file outside the repo (for example `~/.config/shoe/service-account.json`) and set `export GOOGLE_APPLICATION_CREDENTIALS=~/.config/shoe/service-account.json` in the shell that runs the tests.
 
 Console labels are described from memory and may differ slightly.
+
+### Testing
+
+- **Admin helpers (Node, bypass rules):** `tests/helpers.js` initializes `firebase-admin` with `GOOGLE_APPLICATION_CREDENTIALS` and uses its Firestore for database `shoe-test` (`getFirestore(adminApp, 'shoe-test')`). `createTestBoard({ properties, cards, owner, members })` writes the board with `name`, `ownerEmail: owner` and `memberEmails: members ?? [owner]`; `owner: null` writes an ownerless board (no `ownerEmail`, no `memberEmails`). `readBoard`, `readCards`, `readRawCards` and `cleanupBoards` read and delete through the Admin SDK. Cleanup behaviour (one board at a time, untracked only after success) is unchanged.
+- **Signing in a page:** `signInAs(page, email)` gets or creates the Auth user in Node (`getUserByEmail`, else `createUser({ uid, email, emailVerified: true })` with a deterministic uid derived from the email, treating `auth/uid-already-exists` and `auth/email-already-exists` as success), mints `createCustomToken(uid)`, then in the page imports `/auth.js`'s Auth instance and calls `signInWithCustomToken` on it, waiting until `onUserChange` reports the email.
+- **Rules tests:** use an in-page client app signed in with `signInWithCustomToken` on that app's own Auth instance, so its requests carry the test user's token.
+- **Test users:** fixed emails per role, reused across runs and never deleted: `shoe-test-owner@example.com`, `shoe-test-editor@example.com`, `shoe-test-outsider@example.com`, and `shoe-test-unverified@example.com` (created with `emailVerified: false`). Parallel workers share them; tests that assert on the board list check only their own board IDs (present or absent), never the exact list.
 
 ## Inputs and failure behavior
 
@@ -123,22 +138,25 @@ Console labels are described from memory and may differ slightly.
 Each is a Playwright test against the Hosting emulator and `shoe-test`, using `signInAs`, unless noted.
 
 1. Signed out, `/` and `/b/<id>` show `Sign in with Google` and no board content.
-2. After `signInAs(page, a)`, the start screen lists exactly the boards whose `memberEmails` contain `a`, newest first, and not boards where `a` is absent.
+2. After `signInAs(page, owner)`, the start screen lists the test's boards owned by or shared with `owner`, newest first among them, and does not list the test's board created for `outsider` only (assertions check only the test's own board IDs).
 3. `New board` creates a board with `name: 'Untitled board'`, `ownerEmail: a`, `memberEmails: [a]`.
 4. The owner invites `b`; after `signInAs(page2, b)`, `b` sees the board in the list and can open and edit a card.
 5. The owner removes `b`; `b`'s open board switches to `You don't have access to this board`, and `b`'s list no longer shows it.
 6. A signed-in non-member opening a board's link sees `You don't have access to this board`.
 7. Rules (test client signed in as editor `b`): updating `memberEmails` or `ownerEmail`, and deleting the board, are rejected with `permission-denied`; updating `name` or a property succeeds.
 8. Rules: a non-member's `getDoc` on the board, `getDocs` on its cards, and writes to its cards are rejected; a user with `email_verified: false` is rejected for a board listing their email.
-9. Opening an ownerless board (created by the test client without `ownerEmail`) as `a` stores `ownerEmail: a`, `memberEmails: [a]` and shows `You now own this board`.
+9. Opening an ownerless board (created with `createTestBoard({ owner: null })`) as `owner` stores `ownerEmail: owner`, `memberEmails: [owner]` and shows `You now own this board`; a second user opening it afterwards sees `You don't have access to this board`.
 10. Editing the board name in the toolbar persists (`readBoard` shows it) and shows in the start-screen list.
 11. Invite with an invalid email shows `Enter a valid email address` and writes nothing; inviting an existing member writes nothing.
 12. `Sign out` returns to the sign-in screen; signing out in another page of the same context does the same.
-13. All existing behaviour tests still pass when run signed in.
+13. All existing behaviour tests still pass when run signed in, including import (which now keeps `name`, `ownerEmail` and `memberEmails`).
+15. Deleting a board while a second signed-in editor has it open shows `Board not found` to the editor.
+16. Signing out in one page of a context reloads another page of the same context to the sign-in screen.
 14. (Manual, by Eliot after setup) Real Google popup sign-in works on `localhost:8888` and on the deployed site.
 
 ## Assumptions
 
+- Test users live in the real `shoe-slowernet` Auth project (fixed `@example.com` addresses), reused and never deleted.
 - **Unverified (research gap):** an ID token from `signInWithCustomToken` for a user created with `createUser({ email, emailVerified: true })` carries `email` and `email_verified`. The first plan task checks this; if false, the plan uses custom claims or reports back.
 - **Unverified:** the browser key needs Identity Toolkit API and Token Service API; the docs list them as the Auth APIs but do not state it for restricted keys.
 - Card rules' `get()` of the parent board is cached within a request, so a 500-operation card batch stays within the 20-call limit. **Unverified**; if batches hit the limit, card batch size drops.
