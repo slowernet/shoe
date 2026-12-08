@@ -104,13 +104,15 @@ The exact rule text may be adjusted in the plan if the rules compiler rejects a 
 - Popup closed: `Sign-in was cancelled`. Popup blocked: `Allow pop-ups to sign in`. Other sign-in error: `Couldn't sign in: <message>`. All stay on the sign-in screen.
 - Permission denied when opening a board: no-access screen. Permission denied on a write: the existing write-error banner.
 - Signed out elsewhere: `onUserChange` fires and the page reloads to the sign-in screen (see Auth changes after load).
-- `listMyBoards` failure: start screen shows `Couldn't load your boards: <message>` with the `New board` button still available.
+- `listMyBoards` failure: `permission-denied` (for example an unverified email, or the old rules during release) shows the empty list `No boards yet`; any other failure shows `Couldn't load your boards: <message>`. The `New board` button stays available.
 
 ### Rollout
 
+> **Changed 2026-12-08:** a `permission-denied` board-list query shows the empty list rather than an error (Errors and this section aligned with the Inputs table). Why: plan review found the Errors section, Inputs table and Rollout disagreed. Approved by Eliot (\"take recommended\").
+
 `firebase.json` applies `firestore.rules` to both `shoe-test` and `shoe-prod`, and the new rules lock out the current (unauthenticated) client.
 - During development, deploy rules to `shoe-test` only (`firebase deploy --only firestore:shoe-test`, or the equivalent target syntax the plan confirms); never deploy them to `shoe-prod` before the new client is live.
-- At release: deploy Hosting first (new client), then the rules to `shoe-prod`. Between the two steps the new client runs against the old open rules: boards still open by link, but the start-screen board list fails (`Couldn't load your boards: ...`) because the old rules allow no `list`. Run the two deploys back to back to keep that window short.
+- At release: deploy Hosting first (new client), then the rules to `shoe-prod`. Between the two steps the new client runs against the old open rules: boards still open by link, but the start-screen board list shows `No boards yet` because the old rules allow no `list` (the query is denied). Run the two deploys back to back to keep that window short.
 
 ### Setup steps for the owner (Eliot)
 
