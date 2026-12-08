@@ -1,6 +1,6 @@
 # Agent instructions
 
-A single-page Kanban board in plain HTML, CSS and JavaScript. Cards are records with user-defined properties, grouped into columns by one property. Data lives in the browser's localStorage. No build step, no package.json, no tests.
+A single-page Kanban board in plain HTML, CSS and JavaScript. Cards are records with user-defined properties, grouped into columns by one property. Boards live in Firestore (project `shoe-slowernet`; database `shoe-test` on localhost, `shoe-prod` elsewhere) and are shared by link at `/b/<id>`. No build step and no package.json for the app; Playwright tests live in `tests/` with their own `package.json`.
 
 ## Project layout
 
@@ -8,6 +8,10 @@ A single-page Kanban board in plain HTML, CSS and JavaScript. Cards are records 
 |---|---|
 | `index.html` | Markup for the toolbar, settings panel and modals. An inline script in `<head>` defines the DOM helpers `qs`, `qsa`, `ready` and `el` |
 | `app.js` | One `KanbanApp` class: storage, schema and records, board rendering, modals, drag and drop, import and export |
+| `store.js` | ES module; the only code that talks to Firestore (Firebase JS SDK 13.4.0 from gstatic): board IDs, subscriptions, writes |
+| `firebase-config.js` | Public Firebase web config (not secret) |
+| `firestore.rules`, `firebase.json`, `.firebaserc` | Security rules (deployed to both databases), Hosting config with the `/b/**` rewrite |
+| `tests/` | Playwright Test specs and `helpers.js`; `package.json` for test tooling only |
 | `icons.js` | Lucide icon path data and `icon(name, size)`. Elements with `data-icon="name"` get their icon on page load |
 | `style.css` | All styles. Colors and spacing come from CSS variables in `:root`, overridden under `[data-theme="dark"]` |
 | `samples/roadmap.json` | 32 roadmap cards with 10 custom properties, in the app's import format |
@@ -26,12 +30,12 @@ SortableJS and MicroModal load from a CDN with `defer`.
 
 ## Running and verifying
 
-- Start the dev server from the project root: `npx browser-sync start --server --files 'index.html, style.css, app.js, icons.js' --port 8888 --no-open`. It reloads on JS and HTML changes and injects CSS changes.
-- The app runs at `http://localhost:8888`.
+- Start the dev server from the project root: `firebase emulators:start --only hosting`. The app runs at `http://localhost:8888` and reads and writes the real `shoe-test` database.
+- Deploy rule changes with `firebase deploy --only firestore` (publishes `firestore.rules` to `shoe-test` and `shoe-prod`). Deploying the site (`firebase deploy`) is outward-facing; ask first.
+- Tests: `npm --prefix tests install` once, then `npm --prefix tests test` (starts the Hosting emulator if it is not running). Tests create boards in `shoe-test` and delete them afterwards.
 - Test a change by running it in the browser (Playwright), never by reading the code alone. Report what you observed: screenshots, console output, stored values. Say plainly what you did not check.
 - The Playwright browser window may be the one the user is looking at. Its localStorage holds their board. Ask before importing, deleting or resetting data in it.
 - For test data, import `samples/roadmap.json` through the app (`app.loadFromFile`) so it goes through validation and normalization.
-- `node --check app.js` catches syntax errors. Pure methods can be tested in Node by loading `app.js` into a `vm` context with `ready` stubbed.
 
 ## Priority when instructions conflict
 

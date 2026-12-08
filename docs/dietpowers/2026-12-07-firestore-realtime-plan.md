@@ -62,7 +62,10 @@ Copied verbatim from the spec's Constraints section.
 
 ## Tasks
 
-### - [ ] Task 1: Firebase project files, rules, `store.js` setup, test harness
+### - [x] Task 1: Firebase project files, rules, `store.js` setup, test harness
+
+Departure: `firebase-config.js` keeps the six SDK options from `firebase apps:sdkconfig` and drops its `projectNumber` and `version` fields, which are not `initializeApp` options.
+Departure: the three rules tests ran green before `store.js` existed for the two denial cases, because the rules were deployed during setup; the allowed-read test failed until `createBoard` existed.
 
 **Files:** create `firebase.json`, `.firebaserc`, `firestore.rules`, `firebase-config.js`, `store.js`, `tests/package.json`, `tests/playwright.config.js`, `tests/helpers.js`, `tests/store-setup.spec.js`, `tests/rules.spec.js`; modify `.gitignore`, `CLAUDE.md`.
 
