@@ -97,11 +97,11 @@ test('setBoard replaces properties', async ({ page }) => {
 
 test('commitBatch keeps order across chunks', async ({ page }) => {
     const id = await createTestBoard(page)
-    const ops = Array.from({ length: 1100 }, (_, i) => ({ kind: 'setCard', cardId: `c${i}`, data: { title: `${i}`, description: '', position: i, values: {} } }))
+    const ops = Array.from({ length: 600 }, (_, i) => ({ kind: 'setCard', cardId: `c${i}`, data: { title: `${i}`, description: '', position: i, values: {} } }))
     ops.push({ kind: 'deleteCard', cardId: 'c0' })
     await call(page, 'commitBatch', id, ops)
     const stored = await readCards(page, id)
-    expect(stored).toHaveLength(1099)
+    expect(stored).toHaveLength(599)
     expect(stored.some(c => c.id === 'c0')).toBe(false)
 })
 

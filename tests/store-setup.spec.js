@@ -43,10 +43,10 @@ test('normalizeBoardId', async ({ page }) => {
 })
 
 test('createBoard writes all cards', async ({ page }) => {
-    const cards = Array.from({ length: 1200 }, (_, i) => ({ id: `c${i}`, title: `Card ${i}`, description: '', position: i, values: {} }))
+    const cards = Array.from({ length: 600 }, (_, i) => ({ id: `c${i}`, title: `Card ${i}`, description: '', position: i, values: {} }))
     const id = await createTestBoard(page, { cards })
     const stored = await readCards(page, id)
-    expect(stored).toHaveLength(1200)
-    expect(stored.find(c => c.id === 'c1199')).toMatchObject({ title: 'Card 1199', position: 1199 })
+    expect(stored).toHaveLength(600)
+    expect(stored.find(c => c.id === 'c599')).toMatchObject({ title: 'Card 599', position: 599 })
     expect(stored[0]).not.toHaveProperty('values.id')
 })

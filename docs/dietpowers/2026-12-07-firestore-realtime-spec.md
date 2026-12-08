@@ -223,7 +223,9 @@ Each is checked by a Playwright test against `http://localhost:8888` and databas
 
 ## Assumptions
 
-- Project `shoe-slowernet` is on the Blaze plan, so usage past the free quota is billed rather than shut off, and budget alerts do not cap charges. A small team stays well below 50,000 reads and 20,000 writes a day (loading a 32-card board costs about 33 reads per person); a full test run costs a few hundred operations. **Unverified:** whether the free quota applies to named databases or only to a `(default)` database.
+- Project `shoe-slowernet` is on the Blaze plan, so usage past the free quota is billed rather than shut off, and budget alerts do not cap charges. A small team stays well below 50,000 reads and 20,000 writes a day (loading a 32-card board costs about 33 reads per person); a full test run costs a few thousand operations (measured on 2026-12-07 at about 5,000 reads, 3,500 writes and 3,500 deletes per run before the large tests were cut to 600 cards), which is cents a day under heavy development. **Unverified:** whether the free quota applies to named databases; Google's pricing page says named databases do not qualify (https://cloud.google.com/firestore/pricing).
+
+> **Changed 2026-12-08:** test-cost estimate corrected (from "a few hundred operations" to measured figures) and the free-quota note updated. Why: the Firestore console showed 33K reads, 25K writes and 25K deletes in an hour of about 7 test runs. Approved by the partner ("Yes I think so").
 - **Unverified:** that `initializeFirestore(app, settings, databaseId)` in the 13.4.0 CDN build accepts a named database ID; the first implementation task's test confirms it.
 - Tests share `shoe-test` with local development; test boards have random IDs and are deleted after each test, so a crashed run can leave a few unreachable boards.
 

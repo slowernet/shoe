@@ -29,7 +29,7 @@ test('import sample roadmap', async ({ page }) => {
 test('import stopped partway banner', async ({ page }) => {
     const id = await createTestBoard(page)
     await openBoard(page, id)
-    const records = Array.from({ length: 1200 }, (_, i) => ({ id: `c${i}`, title: `Card ${i}`, description: i === 700 ? 'x'.repeat(1100001) : '', position: i, values: {} }))
+    const records = Array.from({ length: 600 }, (_, i) => ({ id: `c${i}`, title: `Card ${i}`, description: i === 550 ? 'x'.repeat(1100001) : '', position: i, values: {} }))
     await importJSON(page, { schema: [title], records })
     await expect(page.getByText(/^Import stopped partway:/)).toBeVisible({ timeout: 30000 })
     expect(await readCards(page, id)).toHaveLength(499)
