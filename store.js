@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'
-import { initializeFirestore, doc, setDoc, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js'
+import { initializeFirestore, doc, collection, setDoc, updateDoc, deleteDoc, writeBatch, onSnapshot, serverTimestamp, deleteField } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js'
 import config from '/firebase-config.js'
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
@@ -32,10 +32,66 @@ export function normalizeBoardId(raw) {
 export async function createBoard(properties, cards = []) {
     const boardId = newBoardId()
     await setDoc(doc(db, 'boards', boardId), { version: 1, createdAt: serverTimestamp(), properties })
-    for (const group of chunk(cards, BATCH_SIZE)) {
+    await commitBatch(boardId, cards.map(({ id, ...data }) => ({ kind: 'setCard', cardId: id, data })))
+    return boardId
+}
+
+export { deleteField }
+
+const boardRef = boardId => doc(db, 'boards', boardId)
+const cardRef = (boardId, cardId) => doc(db, 'boards', boardId, 'cards', cardId)
+
+export function subscribe(boardId, { onBoard, onCards, onStatus, onError }) {
+    let lastBoard
+    let cardsSeen = false
+    const options = { includeMetadataChanges: true }
+    const stopBoard = onSnapshot(boardRef(boardId), options, snapshot => {
+        const { fromCache } = snapshot.metadata
+        if (snapshot.exists()) {
+            const json = JSON.stringify(snapshot.data().properties ?? {})
+            if (json !== lastBoard) {
+                lastBoard = json
+                onBoard(snapshot.data().properties ?? {})
+            }
+        } else if (!fromCache && lastBoard !== null) {
+            lastBoard = null
+            onBoard(null)
+        }
+        onStatus({ source: 'board', fromCache })
+    }, onError)
+    const stopCards = onSnapshot(collection(db, 'boards', boardId, 'cards'), options, snapshot => {
+        if (!cardsSeen || snapshot.docChanges().length > 0) {
+            cardsSeen = true
+            onCards(snapshot.docs.map(d => ({ id: d.id, ...d.data() })))
+        }
+        onStatus({ source: 'cards', fromCache: snapshot.metadata.fromCache })
+    }, onError)
+    return () => { stopBoard(); stopCards() }
+}
+
+export const updateBoard = (boardId, fields) => updateDoc(boardRef(boardId), fields)
+
+export const setCard = (boardId, { id, ...data }) => setDoc(cardRef(boardId, id), data)
+
+export const updateCard = (boardId, cardId, fields) => updateDoc(cardRef(boardId, cardId), fields)
+
+export const deleteCard = (boardId, cardId) => deleteDoc(cardRef(boardId, cardId))
+
+export const deleteBoardDoc = boardId => deleteDoc(boardRef(boardId))
+
+const applyOp = (batch, boardId, { kind, cardId, data }) => {
+    if (kind === 'setBoard') return batch.set(boardRef(boardId), { version: 1, createdAt: serverTimestamp(), properties: data.properties })
+    if (kind === 'updateBoard') return batch.update(boardRef(boardId), data)
+    if (kind === 'setCard') return batch.set(cardRef(boardId, cardId), data)
+    if (kind === 'updateCard') return batch.update(cardRef(boardId, cardId), data)
+    if (kind === 'deleteCard') return batch.delete(cardRef(boardId, cardId))
+    throw new Error(`Unknown batch op: ${kind}`)
+}
+
+export async function commitBatch(boardId, ops) {
+    for (const group of chunk(ops, BATCH_SIZE)) {
         const batch = writeBatch(db)
-        group.forEach(({ id, ...data }) => batch.set(doc(db, 'boards', boardId, 'cards', id), data))
+        group.forEach(op => applyOp(batch, boardId, op))
         await batch.commit()
     }
-    return boardId
 }

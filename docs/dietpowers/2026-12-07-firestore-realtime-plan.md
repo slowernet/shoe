@@ -99,7 +99,7 @@ Departure: the three rules tests ran green before `store.js` existed for the two
 - `tests/rules.spec.js` (criterion 7): with `firestoreClient`, `getDocs(collection(__testDb, 'boards'))` rejects with code `permission-denied`; `getDoc(doc(__testDb, 'boards', 'not-a-valid-id'))` rejects with `permission-denied`; `getDoc` of a board created by `createTestBoard` succeeds. Fails if a `list` rule is added or the ID pattern loosens.
 - Command: `npm --prefix tests test -- store-setup.spec.js rules.spec.js`
 
-### - [ ] Task 2: `store.js` subscriptions and writes
+### - [x] Task 2: `store.js` subscriptions and writes
 
 **Files:** modify `store.js`; create `tests/store-sync.spec.js`.
 
