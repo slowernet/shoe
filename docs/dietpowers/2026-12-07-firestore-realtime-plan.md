@@ -136,7 +136,10 @@ Departure: the three rules tests ran green before `store.js` existed for the two
 - `chunk splits at the size`: `chunk([1..1100], 500)` lengths are `[500, 500, 100]` and order is kept. Fails if `chunk` changes. (A missing split inside `commitBatch` is not detectable by Firestore; code review checks that `commitBatch` uses `chunk(ops, 500)`.)
 - Command: `npm --prefix tests test -- store-sync.spec.js`
 
-### - [ ] Task 3: Module conversion, routing, start screen, loading and not-found, SDK failure
+### - [x] Task 3: Module conversion, routing, start screen, loading and not-found, SDK failure
+
+Departure: the load-failure timer checks `window.appStarted`, set at the end of `init()`, instead of `window.app`. `<div id="app">` makes `window.app` the element (named access on `window`), so `!window.app` was never true. Same behavior as the spec intends; added test `no load failure message when the app loads`.
+Departure: the `Delete database...` handler still clears legacy localStorage keys until Task 4 replaces it with Delete board.
 
 **Files:** modify `index.html`, `app.js`, `style.css`; create `tests/routing.spec.js`.
 

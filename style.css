@@ -1492,3 +1492,36 @@ button:where(:has(> .icon)) {
 .btn-link:has(> .icon) {
     justify-content: flex-start;
 }
+
+/* Start, loading and not-found screens */
+.screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    min-height: 100vh;
+    color: var(--color-text);
+}
+
+.screen-title {
+    font-size: 24px;
+    font-weight: var(--font-weight-semibold);
+}
+
+.screen-text {
+    font-size: 16px;
+    color: var(--color-text-secondary);
+}
+
+.load-failure {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    background-color: var(--color-danger-light);
+    color: var(--color-danger);
+    z-index: 1000;
+}

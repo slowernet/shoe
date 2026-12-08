@@ -4,7 +4,7 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>Kanban Board</title>
-		<link rel="stylesheet" href="style.css" />
+		<link rel="stylesheet" href="/style.css" />
 		<script>
 			const qs = (s, o = document) => o.querySelector(s)
 			const qsa = (s, o = document) => o.querySelectorAll(s)
@@ -27,7 +27,21 @@
 		<script defer src="https://cdn.jsdelivr.net/npm/micromodal/dist/micromodal.min.js"></script>
 	</head>
 	<body>
-		<div id="app">
+		<div id="startScreen" class="screen hidden">
+			<h1 class="screen-title">Kanban board</h1>
+			<button id="newBoardBtn" class="btn btn-primary">New board</button>
+			<button id="downloadOldBoardBtn" class="btn hidden">Download old board</button>
+		</div>
+		<div id="loadingScreen" class="screen hidden">
+			<p class="screen-text">Loading board...</p>
+		</div>
+		<div id="notFoundScreen" class="screen hidden">
+			<p class="screen-text">Board not found</p>
+			<button class="btn btn-primary new-board-btn">New board</button>
+		</div>
+		<div id="loadFailure" class="load-failure hidden">Couldn't load the app. Check your connection and reload.</div>
+
+		<div id="app" class="hidden">
 			<!-- Top Toolbar -->
 			<header class="toolbar">
 				<div class="toolbar-left">
@@ -255,7 +269,11 @@
 			<input type="file" id="fileInput" class="hidden" accept=".json" />
 		</div>
 
-		<script defer src="icons.js"></script>
-		<script defer src="app.js"></script>
+		<script>
+			const showLoadFailure = () => qs('#loadFailure').classList.remove('hidden')
+			setTimeout(() => { if (!window.appStarted) showLoadFailure() }, 10000)
+		</script>
+		<script defer src="/icons.js"></script>
+		<script type="module" src="/app.js" onerror="showLoadFailure()"></script>
 	</body>
 </html>

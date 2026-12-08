@@ -1,4 +1,6 @@
-// ===== Data Model & LocalStorage =====
+import * as store from '/store.js'
+
+const LEGACY_KEYS = ['kanban_schema', 'kanban_records', 'kanban_view']
 
 class KanbanApp {
     constructor() {
@@ -17,10 +19,96 @@ class KanbanApp {
     init() {
         this.loadFromStorage()
         this.setupTheme()
-        this.pendingPropertyName = null
         this.setupEventListeners()
-        this.render()
+        this.setupStartScreen()
         this.initMicromodal()
+        this.route()
+        window.appStarted = true
+        qs('#loadFailure').classList.add('hidden')
+    }
+
+    // ===== Routing and screens =====
+    route() {
+        const match = location.pathname.match(/^\/b\/(.*)$/)
+        if (!match) return this.showScreen('start')
+        const { id, redirect } = store.normalizeBoardId(decodeURIComponent(match[1]))
+        if (redirect) return location.replace(`/b/${redirect}`)
+        if (!id) return this.showScreen('notFound')
+        this.boardId = id
+        this.startBoard()
+    }
+
+    showScreen(name) {
+        const screens = { start: '#startScreen', loading: '#loadingScreen', notFound: '#notFoundScreen', board: '#app' }
+        Object.entries(screens).forEach(([key, selector]) => qs(selector).classList.toggle('hidden', key !== name))
+    }
+
+    startBoard() {
+        this.showScreen('loading')
+    }
+
+    setupStartScreen() {
+        const buttons = [qs('#newBoardBtn'), ...qsa('.new-board-btn')]
+        const syncOnline = () => buttons.forEach(b => { b.disabled = !navigator.onLine || this.creatingBoard })
+        buttons.forEach(b => { b.onclick = () => this.createNewBoard(syncOnline) })
+        window.addEventListener('online', syncOnline)
+        window.addEventListener('offline', syncOnline)
+        syncOnline()
+
+        const legacyBtn = qs('#downloadOldBoardBtn')
+        legacyBtn.classList.toggle('hidden', !localStorage.getItem('kanban_schema') && !localStorage.getItem('kanban_records'))
+        legacyBtn.onclick = () => this.downloadLegacyBoard()
+    }
+
+    createNewBoard(syncButtons) {
+        const title = this.createTitleProperty()
+        let settled = false
+        const finish = () => {
+            settled = true
+            this.creatingBoard = false
+            syncButtons()
+        }
+        this.creatingBoard = true
+        syncButtons()
+        const timer = setTimeout(() => {
+            if (settled) return
+            finish()
+            alert("Couldn't create the board: no connection.")
+        }, 10000)
+        store.createBoard({ [title.id]: this.toStoredProperty(title, 0) }).then(boardId => {
+            if (settled) return
+            clearTimeout(timer)
+            location.assign(`/b/${boardId}`)
+        }, error => {
+            if (settled) return
+            clearTimeout(timer)
+            finish()
+            alert(`Couldn't create the board: ${error.message}`)
+        })
+    }
+
+    downloadLegacyBoard() {
+        const [schema, records, viewState] = LEGACY_KEYS.map(key => localStorage.getItem(key))
+        const data = {
+            version: '1.0',
+            schema: JSON.parse(schema ?? '[]'),
+            records: JSON.parse(records ?? '[]'),
+            viewState: JSON.parse(viewState ?? '{"groupBy":null}'),
+            exportedAt: new Date().toISOString()
+        }
+        this.downloadJSON(data, `kanban-legacy-${this.getTimestampForFilename()}.json`)
+    }
+
+    toStoredProperty(property, index) {
+        const stored = {
+            name: property.name ?? '',
+            type: property.type ?? 'text',
+            order: property.order ?? index,
+            options: property.options ?? [],
+            optionColors: property.optionColors ?? {},
+            columnOrder: property.columnOrder ?? []
+        }
+        return property.isTitle ? { ...stored, isTitle: true } : stored
     }
 
     initMicromodal() {
@@ -39,16 +127,7 @@ class KanbanApp {
 
     // ===== Storage Management =====
     loadFromStorage() {
-        const schema = localStorage.getItem('kanban_schema')
-        const records = localStorage.getItem('kanban_records')
-        const viewState = localStorage.getItem('kanban_view')
-        const theme = localStorage.getItem('kanban_theme')
-
-        this.schema = schema ? JSON.parse(schema) : [this.createTitleProperty()]
-        this.records = records ? JSON.parse(records) : []
-        this.viewState = viewState ? JSON.parse(viewState) : { groupBy: null }
-        this.theme = theme ? theme : 'light'
-        this.coerceTypedValues(this.schema, this.records)
+        this.theme = localStorage.getItem('kanban_theme') ?? 'light'
     }
 
     coerceTypedValues(schema, records) {
@@ -63,9 +142,6 @@ class KanbanApp {
     }
 
     saveToStorage() {
-        localStorage.setItem('kanban_schema', JSON.stringify(this.schema))
-        localStorage.setItem('kanban_records', JSON.stringify(this.records))
-        localStorage.setItem('kanban_view', JSON.stringify(this.viewState))
         localStorage.setItem('kanban_theme', this.theme)
     }
 
