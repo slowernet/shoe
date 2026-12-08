@@ -1,5 +1,3 @@
-const PROPERTY_TYPE_ICONS = { select: 'circle-chevron-down', 'multi-select': 'list', number: 'hash', date: 'calendar', text: 'text', checkbox: 'square-check' }
-
 export const cardModalMethods = {
     refreshOpenCard() {
         if (this.currentCardId && !qs('#cardDrawer').classList.contains('hidden')) this.updateCardModal(this.getRecord(this.currentCardId))
@@ -176,9 +174,7 @@ export const cardModalMethods = {
 
         const label = document.createElement('label')
         label.className = 'property-field-label'
-        const typeIcon = el('span', { class: 'property-type-icon', html: icon(PROPERTY_TYPE_ICONS[property.type] ?? 'text', 14) })
-        typeIcon.dataset.type = property.type
-        label.append(typeIcon, property.name)
+        label.textContent = property.name
         label.onclick = () => this.openPropertyEditorModal(record, this.getProperty(property.id) ?? property)
 
         header.appendChild(label)

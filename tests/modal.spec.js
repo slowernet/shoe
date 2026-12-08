@@ -69,20 +69,14 @@ test('adding a select property from the menu does not reopen a closed card', asy
     await expect(page.locator('#cardDrawer')).toBeHidden()
 })
 
-test('property labels show an icon for their type', async ({ page }) => {
+test('property labels are plain text that fits the column', async ({ page }) => {
     const id = await createSampleBoard(page)
     await openBoard(page, id)
     await setGroup(page, 'p_horizon')
     await openCard(page, 'r05')
-    const types = await page.locator('#cardPropertiesContainer .property-field').evaluateAll(fields => fields.map(f => ({
-        name: f.querySelector('.property-field-label').textContent.trim(),
-        icon: f.querySelector('.property-field-label .property-type-icon')?.dataset.type
-    })))
-    expect(types.find(t => t.name === 'Status').icon).toBe('select')
-    expect(types.find(t => t.name === 'Team').icon).toBe('multi-select')
-    expect(types.find(t => t.name === 'Target date').icon).toBe('date')
-    expect(types.find(t => t.name === 'Success metric').icon).toBe('text')
-    expect(types.find(t => t.name === 'Customer-facing').icon).toBe('checkbox')
+    await expect(page.locator('#cardPropertiesContainer .property-field-label svg')).toHaveCount(0)
+    const clipped = await page.locator('#cardPropertiesContainer .property-field-label').evaluateAll(labels => labels.filter(l => l.scrollWidth > l.clientWidth).map(l => l.textContent))
+    expect(clipped).toEqual([])
 })
 
 test('unselected options are tinted with their colour; the selected one is filled', async ({ page }) => {
