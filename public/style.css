@@ -453,18 +453,20 @@ body.drag-active::before {
 
 /* The copy that follows the cursor while dragging; `rotate` composes with Sortable's inline transform */
 .card-dragging {
-    rotate: 3deg;
+    rotate: 2deg;
     transform-origin: 50% 10% !important;
     cursor: grabbing;
     opacity: 1 !important;
     transition: none;
     box-shadow: 0 12px 28px var(--color-shadow-md);
-    animation: card-rock 0.6s ease-in-out infinite alternate;
+    animation: card-rock 1.8s ease-in-out infinite;
 }
 
 @keyframes card-rock {
-    from { rotate: 2deg; }
-    to { rotate: 4deg; }
+    0% { rotate: 2deg; }
+    33.333% { rotate: 5deg; }
+    66.667% { rotate: -2deg; }
+    100% { rotate: 2deg; }
 }
 
 @media (prefers-reduced-motion: reduce) {
