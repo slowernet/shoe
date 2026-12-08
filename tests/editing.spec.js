@@ -28,8 +28,8 @@ test('deleting a card from its drawer removes it once confirmed', async ({ page 
     page.once('dialog', dialog => dialog.dismiss())
     await page.locator('#deleteCardBtn').click()
     await expect(page.locator('#cardDrawer')).toBeVisible()
-    await page.waitForTimeout(1000)
-    expect(await storedCard(page, id, 'r02')).toBeDefined()
+    await expect(page.locator('.card[data-record-id="r02"]')).toHaveCount(1)
+    expect(await page.evaluate(() => Boolean(window.app.getRecord('r02')))).toBe(true)
     await page.locator('#closeCardBtn').click()
 
     await openCard(page, 'r01')

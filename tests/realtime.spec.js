@@ -96,9 +96,8 @@ test('editor closes on remote change', async ({ page }) => {
 
     await expect.poll(() => dialogs.map(d => d.message)).toEqual(['Someone else changed "Status". Reopen it to see their changes.'])
     await expect(other.locator('#propertyEditorDrawer')).toBeHidden()
-    await other.waitForTimeout(1500)
+    await expect.poll(async () => (await readCards(page, id)).map(c => c.values.p_status)).not.toContain('Blocked')
     const statuses = (await readCards(page, id)).map(c => c.values.p_status)
-    expect(statuses).not.toContain('Blocked')
     const expected = (await page.evaluate(() => window.app.records.map(r => r.values.p_status)))
     expect(statuses.sort()).toEqual(expected.sort())
 })

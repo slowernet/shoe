@@ -55,6 +55,8 @@ test('SDK hang message', async ({ page }) => {
     await page.clock.install()
     await page.route('https://www.gstatic.com/firebasejs/**', () => {})
     await page.goto('/', { waitUntil: 'commit' })
+    // The 10 s timer is registered by an inline script; advance the clock only once it has run
+    await expect.poll(() => page.evaluate(() => typeof showLoadFailure)).toBe('function')
     await page.clock.fastForward(9000)
     await expect(page.getByText(LOAD_FAILURE)).toBeHidden()
     await page.clock.fastForward(2000)
