@@ -448,6 +448,7 @@ body.drag-active::before {
     transition: all var(--transition-fast);
     box-shadow: 0 1px 3px var(--color-shadow-light);
     position: relative;
+    user-select: none;
 }
 
 .card:hover {
