@@ -90,12 +90,14 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
     - `onBoard(properties)` on each board snapshot whose data changed; `onBoard(null)` only when the snapshot has `exists() === false` and `metadata.fromCache === false` (the server confirms the board is missing). A missing board reported only from the cache is not passed on.
     - `onCards(cards)` on each cards snapshot whose data changed (`docChanges().length > 0` or the first snapshot), with the full list `[{ id, title, description, position, values }]`.
     - Snapshots that change only metadata call `onStatus` and nothing else.
-    - `onStatus('online' | 'offline')` when connection state changes (see Online only).
+    - `onStatus({ source: 'board' | 'cards', fromCache })` on every snapshot of either listener, with that snapshot's `metadata.fromCache`. `app.js` keeps the latest `fromCache` per source and derives online/offline and the end of loading from it (see Online only).
     - `onError(error)` when either listener fails.
 - `updateBoard(boardId, fields)`: `updateDoc` with dot paths, e.g. `{ 'properties.p_x.name': 'Stage' }`; removal uses `deleteField()`.
 - `setCard(boardId, card)`, `updateCard(boardId, cardId, fields)` (dot paths, e.g. `{ 'values.p_status': 'Shipped' }`), `deleteCard(boardId, cardId)`.
 - `commitBatch(boardId, ops)`: `ops` is a list of `{ kind: 'setBoard' | 'updateBoard' | 'setCard' | 'updateCard' | 'deleteCard', cardId?, data? }`, committed in chunks of at most 500. Chunks are not atomic as a whole: if a chunk fails, earlier chunks stay applied and `commitBatch` rejects with the error. `setBoard` writes the full board document `{ version: 1, createdAt: serverTimestamp(), properties }` with `batch.set` and no merge, replacing any existing properties.
 - All write functions return the Firestore promise; `app.js` catches rejections (see Errors).
+
+> **Changed 2026-12-07:** `onStatus` reports its source and raw `fromCache` (from `onStatus('online' | 'offline')` to `onStatus({ source: 'board' | 'cards', fromCache })`). Why: loading must wait for a server snapshot from both listeners, and the `online` rule checks the latest snapshot from either listener, which an anonymous online/offline signal cannot express (plan review finding). Approved by the partner ("take").
 
 ### How existing actions map to writes
 
@@ -140,6 +142,8 @@ Multi-select values are written as the whole array for that field, so the last w
 - Offline: banner `Offline, editing paused`; `body.offline` class sets `pointer-events: none` on the board and toolbar actions, and disables inputs, textareas, selects and buttons inside open modals except close buttons.
 - No writes while offline: every `app.js` function that calls a `store.js` write returns early while offline. This covers keyboard activation and the body-level JSON drop handler (`setupDragAndDrop`), which the CSS does not.
 - Loading: `Loading board...` shows until the first snapshot with `metadata.fromCache === false` has arrived for both the board and the cards. While loading and offline, the offline banner shows too.
+
+> **Changed 2026-12-07:** status per listener source; see the note under store.js interface.
 
 ### Errors
 
@@ -203,7 +207,7 @@ Each is checked by a Playwright test against `http://localhost:8888` and databas
 6. Changing Group by or hiding a property in context A does not change context B's grouping or visible properties.
 7. In `page.evaluate`, a Firestore client initialized from the gstatic SDK with the `firebase-config.js` values and database `shoe-test`, after `firebase deploy --only firestore`, gets `permission-denied` for `getDocs(collection(db, 'boards'))` and for `getDoc(doc(db, 'boards', 'not-a-valid-id'))`.
 8. With context A set offline (`context.setOffline(true)`), the banner `Offline, editing paused` appears within 5 seconds and clicking a card does not open the modal; after `setOffline(false)` the banner disappears and editing works.
-9. Importing `samples/roadmap.json` into a new board results in 32 card documents and 10 non-title properties; Export from that board produces JSON whose `records` and `schema` match the file's apart from `exportedAt` and `visible` flags.
+9. Importing `samples/roadmap.json` into a new board results in 32 card documents and 10 non-title properties; Export from that board produces JSON whose `records` and `schema` match the file's apart from `exportedAt` and `visible` flags, after the file's properties are given the stored defaults `options: []`, `optionColors: {}` and `columnOrder: []` where they lack them.
 10. With legacy `kanban_schema`/`kanban_records` set in localStorage, the start screen shows `Download old board`, and the downloaded file passes `validateImportData`.
 11. While context B has unsaved text in a focused card description textarea, and separately in a focused text property input (Success metric), context A changes the same card's Status; B's focused field keeps its text and B's Status buttons show A's new value.
 12. With the Status property editor open in context B, context A renames a Status option and saves; B's editor closes with the "Someone else changed" alert, and no card's Status value changes as a result of B's editor.
@@ -214,6 +218,8 @@ Each is checked by a Playwright test against `http://localhost:8888` and databas
 17. With the card modal open in context B, context A renames a Status option; B's Status buttons show the new name without B closing the modal.
 18. With the Status editor open in context B, context A adds an unrelated property; B's editor stays open.
 19. Importing a JSON file whose records lack `description` and `position` succeeds, and the card documents hold `description: ''` and `position: 0`.
+
+> **Changed 2026-12-07:** criterion 9 compares after applying stored defaults (from exact equality with the file's schema). Why: `toStoredProperty` adds empty `options`, `optionColors` and `columnOrder`, which `p_title`, `p_target`, `p_metric` and `p_external` in `samples/roadmap.json` lack, so exact equality fails on a correct implementation (plan review finding). Approved by the partner ("take").
 
 ## Assumptions
 
