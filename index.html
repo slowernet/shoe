@@ -8,14 +8,13 @@
 		<script>
 			const qs = (s, o = document) => o.querySelector(s)
 			const qsa = (s, o = document) => o.querySelectorAll(s)
-			const ready = (f) => document.addEventListener("DOMContentLoaded", f)
+			const ready = f => document.addEventListener('DOMContentLoaded', f)
 			const el = (tag, props = {}, ...children) => {
 				const element = document.createElement(tag)
 				Object.entries(props).forEach(([key, value]) => {
 					if (key === 'class') element.className = value
 					else if (key === 'text') element.textContent = value
 					else if (key === 'html') element.innerHTML = value
-					else if (key.startsWith('on')) element[key] = value
 					else element[key] = value
 				})
 				children.forEach(child => {
@@ -37,11 +36,11 @@
 					<select id="groupBySelect" class="group-by-select">
 						<option value="">Select a field to group by...</option>
 					</select>
-					<button id="newCardBtn" class="btn btn-primary">
-						+ New
+					<button id="newCardBtn" class="btn btn-primary" data-icon="plus">
+						New
 					</button>
 					<div class="dropdown">
-						<button class="btn">⋯</button>
+						<button class="btn" data-icon="ellipsis" aria-label="More actions"></button>
 						<div class="dropdown-menu">
 							<button id="settingsBtn" class="dropdown-item">
 								Property visibility...
@@ -78,9 +77,7 @@
 			<div id="settingsPanel" class="settings-panel hidden">
 				<div class="settings-header">
 					<h2>Visible properties</h2>
-					<button id="closeSettingsBtn" class="close-btn">
-						&times;
-					</button>
+					<button id="closeSettingsBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
 				</div>
 				<div class="settings-content">
 					<div class="settings-section">
@@ -123,12 +120,8 @@
 						/>
 						<div class="modal-header-actions">
 							<span id="savedIndicator" class="saved-indicator hidden">Saved</span>
-							<button id="deleteCardBtn" class="btn-icon" title="Delete card">
-								🗑
-							</button>
-							<button id="closeModalBtn" class="close-btn">
-								&times;
-							</button>
+							<button id="deleteCardBtn" class="btn-icon" title="Delete card" aria-label="Delete card" data-icon="trash-2"></button>
+							<button id="closeModalBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
 						</div>
 					</div>
 					<div class="modal-body">
@@ -139,8 +132,8 @@
 							<!-- Properties will be rendered here -->
 						</div>
 						<div class="card-properties-actions">
-							<button id="addPropertyBtn" class="btn">
-								+ Add a property
+							<button id="addPropertyBtn" class="btn-link" data-icon="plus">
+								Add a property
 							</button>
 						</div>
 						<div class="card-description-section">
@@ -162,9 +155,7 @@
 				<div class="modal-content modal-content-sm">
 					<div class="modal-header">
 						<h2 id="propertyEditorTitle">Edit Property</h2>
-						<button id="closePropertyEditorBtn" class="close-btn">
-							&times;
-						</button>
+						<button id="closePropertyEditorBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
 					</div>
 					<div class="modal-body">
 						<div class="form-group">
@@ -191,19 +182,20 @@
 						<div id="optionsContainer" class="form-group hidden">
 							<label>Options</label>
 							<div id="optionsList" class="options-list"></div>
-							<button id="addOptionBtn" class="btn btn-small btn-secondary">
-								+ Add option
+							<button id="addOptionBtn" class="btn btn-small btn-secondary" data-icon="plus">
+								Add option
 							</button>
 						</div>
 						<div class="property-actions">
-							<button id="duplicatePropertyBtn" class="btn btn-secondary">
-								📋 Duplicate
+							<button id="duplicatePropertyBtn" class="btn btn-secondary" data-icon="copy">
+								Duplicate
 							</button>
 							<button
 								id="deletePropertyBtn"
 								class="btn btn-danger"
+								data-icon="trash-2"
 							>
-								🗑 Delete
+								Delete
 							</button>
 						</div>
 						<div class="form-actions">
@@ -224,9 +216,7 @@
 				<div class="modal-content modal-content-sm">
 					<div class="modal-header">
 						<h2>New Property</h2>
-						<button class="close-btn" data-micromodal-close aria-label="Close modal">
-							&times;
-						</button>
+						<button class="close-btn" data-micromodal-close aria-label="Close modal" data-icon="x" data-icon-size="20"></button>
 					</div>
 					<div class="modal-body">
 						<div class="form-group">
@@ -265,6 +255,7 @@
 			<input type="file" id="fileInput" class="hidden" accept=".json" />
 		</div>
 
+		<script defer src="icons.js"></script>
 		<script defer src="app.js"></script>
 	</body>
 </html>

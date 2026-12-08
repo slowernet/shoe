@@ -1,0 +1,871 @@
+{
+  "version": "1.0",
+  "schema": [
+    {
+      "id": "p_title",
+      "name": "Title",
+      "type": "text",
+      "visible": true,
+      "order": 0,
+      "isTitle": true
+    },
+    {
+      "id": "p_horizon",
+      "name": "Horizon",
+      "type": "select",
+      "visible": false,
+      "order": 1,
+      "options": [
+        "Done",
+        "Now",
+        "Next",
+        "Later"
+      ],
+      "optionColors": {
+        "Done": "#d1d5db",
+        "Now": "#bbf7d0",
+        "Next": "#bfdbfe",
+        "Later": "#e9d5ff"
+      },
+      "columnOrder": [
+        "Done",
+        "Now",
+        "Next",
+        "Later"
+      ]
+    },
+    {
+      "id": "p_status",
+      "name": "Status",
+      "type": "select",
+      "visible": true,
+      "order": 2,
+      "options": [
+        "Not started",
+        "Discovery",
+        "In progress",
+        "Blocked",
+        "Shipped"
+      ],
+      "optionColors": {
+        "Not started": "#d1d5db",
+        "Discovery": "#fef3c7",
+        "In progress": "#a5f3fc",
+        "Blocked": "#fecaca",
+        "Shipped": "#bbf7d0"
+      },
+      "columnOrder": [
+        "Not started",
+        "Discovery",
+        "In progress",
+        "Blocked",
+        "Shipped"
+      ]
+    },
+    {
+      "id": "p_theme",
+      "name": "Theme",
+      "type": "select",
+      "visible": true,
+      "order": 3,
+      "options": [
+        "Activation",
+        "Retention",
+        "Monetization",
+        "Enterprise readiness",
+        "Platform health"
+      ],
+      "optionColors": {
+        "Activation": "#d9f99d",
+        "Retention": "#99f6e4",
+        "Monetization": "#fde68a",
+        "Enterprise readiness": "#c7d2fe",
+        "Platform health": "#fed7aa"
+      },
+      "columnOrder": [
+        "Activation",
+        "Retention",
+        "Monetization",
+        "Enterprise readiness",
+        "Platform health"
+      ]
+    },
+    {
+      "id": "p_team",
+      "name": "Team",
+      "type": "multi-select",
+      "visible": true,
+      "order": 4,
+      "options": [
+        "Growth",
+        "Core",
+        "Platform",
+        "Mobile",
+        "Data"
+      ],
+      "optionColors": {
+        "Growth": "#fbcfe8",
+        "Core": "#bfdbfe",
+        "Platform": "#fed7aa",
+        "Mobile": "#a5f3fc",
+        "Data": "#e9d5ff"
+      },
+      "columnOrder": [
+        "Growth",
+        "Core",
+        "Platform",
+        "Mobile",
+        "Data"
+      ]
+    },
+    {
+      "id": "p_priority",
+      "name": "Priority",
+      "type": "select",
+      "visible": true,
+      "order": 5,
+      "options": [
+        "P0",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "optionColors": {
+        "P0": "#fecaca",
+        "P1": "#fed7aa",
+        "P2": "#fef3c7",
+        "P3": "#d1d5db"
+      },
+      "columnOrder": [
+        "P0",
+        "P1",
+        "P2",
+        "P3"
+      ]
+    },
+    {
+      "id": "p_effort",
+      "name": "Effort",
+      "type": "select",
+      "visible": true,
+      "order": 6,
+      "options": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "optionColors": {
+        "S": "#bbf7d0",
+        "M": "#fef3c7",
+        "L": "#fed7aa",
+        "XL": "#fecaca"
+      },
+      "columnOrder": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ]
+    },
+    {
+      "id": "p_confidence",
+      "name": "Confidence",
+      "type": "select",
+      "visible": false,
+      "order": 7,
+      "options": [
+        "High",
+        "Medium",
+        "Low"
+      ],
+      "optionColors": {
+        "High": "#bbf7d0",
+        "Medium": "#fef3c7",
+        "Low": "#fecdd3"
+      },
+      "columnOrder": [
+        "High",
+        "Medium",
+        "Low"
+      ]
+    },
+    {
+      "id": "p_target",
+      "name": "Target date",
+      "type": "date",
+      "visible": true,
+      "order": 8
+    },
+    {
+      "id": "p_metric",
+      "name": "Success metric",
+      "type": "text",
+      "visible": false,
+      "order": 9
+    },
+    {
+      "id": "p_external",
+      "name": "Customer-facing",
+      "type": "checkbox",
+      "visible": false,
+      "order": 10
+    }
+  ],
+  "records": [
+    {
+      "id": "r01",
+      "title": "SSO with SAML and SCIM provisioning",
+      "description": "Problem: Enterprise security reviews failed without SSO and automated user provisioning.\nOutcome: IT admins manage access from their identity provider.",
+      "values": {
+        "p_horizon": "Done",
+        "p_status": "Shipped",
+        "p_theme": "Enterprise readiness",
+        "p_team": [
+          "Platform"
+        ],
+        "p_priority": "P0",
+        "p_effort": "L",
+        "p_confidence": "High",
+        "p_target": "2026-10-15",
+        "p_metric": "Enterprise deals blocked on SSO: 0",
+        "p_external": true
+      },
+      "position": 0
+    },
+    {
+      "id": "r02",
+      "title": "Onboarding checklist redesign",
+      "description": "Problem: New workspaces stalled before inviting a teammate.\nOutcome: New users reach a shared project in their first session.",
+      "values": {
+        "p_horizon": "Done",
+        "p_status": "Shipped",
+        "p_theme": "Activation",
+        "p_team": [
+          "Growth"
+        ],
+        "p_priority": "P1",
+        "p_effort": "M",
+        "p_confidence": "High",
+        "p_target": "2026-10-29",
+        "p_metric": "Day-7 activation from 31% to 38%",
+        "p_external": true
+      },
+      "position": 1
+    },
+    {
+      "id": "r03",
+      "title": "Usage-based billing migration",
+      "description": "Problem: Flat seat pricing undercharged heavy automation users.\nOutcome: Invoices reflect actual usage, with no manual corrections.",
+      "values": {
+        "p_horizon": "Done",
+        "p_status": "Shipped",
+        "p_theme": "Monetization",
+        "p_team": [
+          "Core",
+          "Data"
+        ],
+        "p_priority": "P0",
+        "p_effort": "XL",
+        "p_confidence": "High",
+        "p_target": "2026-11-12",
+        "p_metric": "Billing disputes under 0.5% of invoices",
+        "p_external": false
+      },
+      "position": 2
+    },
+    {
+      "id": "r04",
+      "title": "Audit log export",
+      "description": "Problem: Admins could view audit events but not send them to a SIEM.\nOutcome: Audit events stream to Splunk, Datadog or S3.",
+      "values": {
+        "p_horizon": "Done",
+        "p_status": "Shipped",
+        "p_theme": "Enterprise readiness",
+        "p_team": [
+          "Platform"
+        ],
+        "p_priority": "P1",
+        "p_effort": "S",
+        "p_confidence": "High",
+        "p_target": "2026-11-26",
+        "p_metric": "Compliance questionnaire items closed: 6",
+        "p_external": true
+      },
+      "position": 3
+    },
+    {
+      "id": "r05",
+      "title": "Template gallery",
+      "description": "Problem: Blank projects overwhelm first-time users.\nOutcome: Users start from a working example matched to their use case.",
+      "values": {
+        "p_horizon": "Now",
+        "p_status": "In progress",
+        "p_theme": "Activation",
+        "p_team": [
+          "Growth",
+          "Core"
+        ],
+        "p_priority": "P0",
+        "p_effort": "M",
+        "p_confidence": "High",
+        "p_target": "2027-01-28",
+        "p_metric": "Projects created from a template: 40% of new projects",
+        "p_external": true
+      },
+      "position": 0
+    },
+    {
+      "id": "r06",
+      "title": "Role-based permissions v2",
+      "description": "Problem: Three fixed roles cannot express guest or contractor access.\nOutcome: Admins define custom roles with project-level scopes.",
+      "values": {
+        "p_horizon": "Now",
+        "p_status": "In progress",
+        "p_theme": "Enterprise readiness",
+        "p_team": [
+          "Core",
+          "Platform"
+        ],
+        "p_priority": "P0",
+        "p_effort": "L",
+        "p_confidence": "Medium",
+        "p_target": "2027-02-25",
+        "p_metric": "Custom-role requests in support: down 80%",
+        "p_external": true
+      },
+      "position": 1
+    },
+    {
+      "id": "r07",
+      "title": "Self-serve annual plan upgrade",
+      "description": "Problem: Switching to annual billing requires contacting sales.\nOutcome: Customers move to annual billing from settings in one step.",
+      "values": {
+        "p_horizon": "Now",
+        "p_status": "In progress",
+        "p_theme": "Monetization",
+        "p_team": [
+          "Growth"
+        ],
+        "p_priority": "P1",
+        "p_effort": "S",
+        "p_confidence": "High",
+        "p_target": "2027-01-21",
+        "p_metric": "Annual plan share of new revenue from 22% to 30%",
+        "p_external": true
+      },
+      "position": 2
+    },
+    {
+      "id": "r08",
+      "title": "Weekly digest emails",
+      "description": "Problem: Occasional users miss updates and drift away.\nOutcome: Each member gets a weekly summary of changes relevant to them.",
+      "values": {
+        "p_horizon": "Now",
+        "p_status": "In progress",
+        "p_theme": "Retention",
+        "p_team": [
+          "Growth",
+          "Data"
+        ],
+        "p_priority": "P1",
+        "p_effort": "M",
+        "p_confidence": "Medium",
+        "p_target": "2027-02-11",
+        "p_metric": "Week-4 retention +3 points",
+        "p_external": true
+      },
+      "position": 3
+    },
+    {
+      "id": "r09",
+      "title": "Postgres 17 upgrade and read replicas",
+      "description": "Problem: Primary database CPU peaks above 85% on Monday mornings.\nOutcome: Read traffic moves to replicas with no customer-visible downtime.",
+      "values": {
+        "p_horizon": "Now",
+        "p_status": "In progress",
+        "p_theme": "Platform health",
+        "p_team": [
+          "Platform"
+        ],
+        "p_priority": "P0",
+        "p_effort": "L",
+        "p_confidence": "Medium",
+        "p_target": "2027-03-11",
+        "p_metric": "p95 API latency under 250 ms",
+        "p_external": false
+      },
+      "position": 4
+    },
+    {
+      "id": "r10",
+      "title": "Guided tour for first project",
+      "description": "Problem: Users who skip the checklist never learn core actions.\nOutcome: A short in-product tour covers tasks, views and sharing.",
+      "values": {
+        "p_horizon": "Now",
+        "p_status": "Discovery",
+        "p_theme": "Activation",
+        "p_team": [
+          "Growth"
+        ],
+        "p_priority": "P2",
+        "p_effort": "S",
+        "p_confidence": "Medium",
+        "p_target": "2027-03-04",
+        "p_metric": "First-session task creation from 54% to 65%",
+        "p_external": true
+      },
+      "position": 5
+    },
+    {
+      "id": "r11",
+      "title": "Mobile offline mode",
+      "description": "Problem: Field teams lose edits without a connection. Blocked on sync conflict design.\nOutcome: Edits made offline sync without data loss when back online.",
+      "values": {
+        "p_horizon": "Now",
+        "p_status": "Blocked",
+        "p_theme": "Retention",
+        "p_team": [
+          "Mobile",
+          "Core"
+        ],
+        "p_priority": "P1",
+        "p_effort": "XL",
+        "p_confidence": "Low",
+        "p_target": "2027-03-25",
+        "p_metric": "Mobile weekly actives +15%",
+        "p_external": true
+      },
+      "position": 6
+    },
+    {
+      "id": "r12",
+      "title": "Public status page and incident comms",
+      "description": "Problem: Customers learn about outages from support tickets.\nOutcome: Customers subscribe to incident updates on a public status page.",
+      "values": {
+        "p_horizon": "Now",
+        "p_status": "In progress",
+        "p_theme": "Platform health",
+        "p_team": [
+          "Platform"
+        ],
+        "p_priority": "P2",
+        "p_effort": "S",
+        "p_confidence": "High",
+        "p_target": "2027-01-14",
+        "p_metric": "Incident-related tickets down 50%",
+        "p_external": true
+      },
+      "position": 7
+    },
+    {
+      "id": "r13",
+      "title": "Slack two-way sync",
+      "description": "Problem: Teams discuss work in Slack and lose decisions.\nOutcome: Comments and status changes sync between Slack threads and tasks.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Discovery",
+        "p_theme": "Retention",
+        "p_team": [
+          "Core"
+        ],
+        "p_priority": "P1",
+        "p_effort": "M",
+        "p_confidence": "Medium",
+        "p_target": null,
+        "p_metric": "Workspaces with Slack connected: 35%",
+        "p_external": true
+      },
+      "position": 0
+    },
+    {
+      "id": "r14",
+      "title": "EU data residency",
+      "description": "Problem: EU public-sector buyers require data stored in the EU.\nOutcome: Workspaces can be created in an EU region.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Discovery",
+        "p_theme": "Enterprise readiness",
+        "p_team": [
+          "Platform"
+        ],
+        "p_priority": "P0",
+        "p_effort": "XL",
+        "p_confidence": "Medium",
+        "p_target": null,
+        "p_metric": "EU enterprise pipeline unblocked: 9 deals",
+        "p_external": true
+      },
+      "position": 1
+    },
+    {
+      "id": "r15",
+      "title": "AI project summaries",
+      "description": "Problem: Managers spend hours compiling status reports.\nOutcome: A generated summary shows progress, risks and blockers per project.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Discovery",
+        "p_theme": "Retention",
+        "p_team": [
+          "Core",
+          "Data"
+        ],
+        "p_priority": "P1",
+        "p_effort": "M",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Summary opens per weekly active user: 2+",
+        "p_external": true
+      },
+      "position": 2
+    },
+    {
+      "id": "r16",
+      "title": "Public API v2 with webhooks",
+      "description": "Problem: The v1 API is polling-only and lacks pagination.\nOutcome: Developers subscribe to events and page large result sets.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Not started",
+        "p_theme": "Platform health",
+        "p_team": [
+          "Platform"
+        ],
+        "p_priority": "P1",
+        "p_effort": "L",
+        "p_confidence": "Medium",
+        "p_target": null,
+        "p_metric": "Integrations built by customers: 200",
+        "p_external": true
+      },
+      "position": 3
+    },
+    {
+      "id": "r17",
+      "title": "Workload view across teams",
+      "description": "Problem: Managers cannot see who is overloaded.\nOutcome: A view shows assigned effort per person per week.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Discovery",
+        "p_theme": "Retention",
+        "p_team": [
+          "Core"
+        ],
+        "p_priority": "P2",
+        "p_effort": "L",
+        "p_confidence": "Medium",
+        "p_target": null,
+        "p_metric": "Weekly managers using workload view: 25%",
+        "p_external": true
+      },
+      "position": 4
+    },
+    {
+      "id": "r18",
+      "title": "Pricing page experiments",
+      "description": "Problem: The pricing page has not changed in two years.\nOutcome: Three tested variants, with the winner shipped.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Not started",
+        "p_theme": "Monetization",
+        "p_team": [
+          "Growth"
+        ],
+        "p_priority": "P2",
+        "p_effort": "S",
+        "p_confidence": "Medium",
+        "p_target": null,
+        "p_metric": "Visitor-to-trial conversion +1 point",
+        "p_external": true
+      },
+      "position": 5
+    },
+    {
+      "id": "r19",
+      "title": "Referral program",
+      "description": "Problem: Word of mouth drives growth with no incentive.\nOutcome: Users earn credit for referred paying workspaces.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Not started",
+        "p_theme": "Activation",
+        "p_team": [
+          "Growth"
+        ],
+        "p_priority": "P3",
+        "p_effort": "M",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Referred signups: 8% of new workspaces",
+        "p_external": true
+      },
+      "position": 6
+    },
+    {
+      "id": "r20",
+      "title": "WCAG 2.2 AA accessibility fixes",
+      "description": "Problem: A third-party audit found 41 issues, 7 critical.\nOutcome: The app passes a WCAG 2.2 AA re-audit.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Not started",
+        "p_theme": "Enterprise readiness",
+        "p_team": [
+          "Core",
+          "Mobile"
+        ],
+        "p_priority": "P1",
+        "p_effort": "M",
+        "p_confidence": "High",
+        "p_target": null,
+        "p_metric": "Audit findings open: 0 critical",
+        "p_external": true
+      },
+      "position": 7
+    },
+    {
+      "id": "r21",
+      "title": "Admin analytics dashboard",
+      "description": "Problem: Admins cannot show adoption to justify renewals.\nOutcome: Admins see active users, projects and feature use over time.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Not started",
+        "p_theme": "Enterprise readiness",
+        "p_team": [
+          "Data"
+        ],
+        "p_priority": "P2",
+        "p_effort": "M",
+        "p_confidence": "Medium",
+        "p_target": null,
+        "p_metric": "Renewal calls citing adoption data: 50%",
+        "p_external": true
+      },
+      "position": 8
+    },
+    {
+      "id": "r22",
+      "title": "Search rebuild",
+      "description": "Problem: Search misses comments and attachments and times out on large workspaces.\nOutcome: Search covers all content and returns in under 300 ms.",
+      "values": {
+        "p_horizon": "Next",
+        "p_status": "Discovery",
+        "p_theme": "Platform health",
+        "p_team": [
+          "Platform",
+          "Core"
+        ],
+        "p_priority": "P1",
+        "p_effort": "L",
+        "p_confidence": "Medium",
+        "p_target": null,
+        "p_metric": "Search success rate from 61% to 80%",
+        "p_external": true
+      },
+      "position": 9
+    },
+    {
+      "id": "r23",
+      "title": "Integration marketplace",
+      "description": "Problem: Partners have no distribution channel inside the product.\nOutcome: Third parties list integrations, some paid.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Monetization",
+        "p_team": [
+          "Platform",
+          "Growth"
+        ],
+        "p_priority": "P2",
+        "p_effort": "XL",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Paid add-on revenue: 5% of ARR",
+        "p_external": true
+      },
+      "position": 0
+    },
+    {
+      "id": "r24",
+      "title": "Portfolio roadmaps across projects",
+      "description": "Problem: Leaders track multi-project initiatives in spreadsheets.\nOutcome: A portfolio view rolls up status across projects.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Retention",
+        "p_team": [
+          "Core"
+        ],
+        "p_priority": "P1",
+        "p_effort": "L",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Business-tier upgrades citing portfolios: 20%",
+        "p_external": true
+      },
+      "position": 1
+    },
+    {
+      "id": "r25",
+      "title": "HIPAA compliance",
+      "description": "Problem: Healthcare prospects need a BAA.\nOutcome: We sign BAAs, backed by audited controls.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Enterprise readiness",
+        "p_team": [
+          "Platform"
+        ],
+        "p_priority": "P2",
+        "p_effort": "XL",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Healthcare pipeline: 5 qualified deals",
+        "p_external": false
+      },
+      "position": 2
+    },
+    {
+      "id": "r26",
+      "title": "Native desktop app",
+      "description": "Problem: Users want notifications and shortcuts outside the browser.\nOutcome: A desktop app for macOS and Windows with native notifications.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Retention",
+        "p_team": [
+          "Core"
+        ],
+        "p_priority": "P3",
+        "p_effort": "L",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Daily actives on desktop: 20%",
+        "p_external": true
+      },
+      "position": 3
+    },
+    {
+      "id": "r27",
+      "title": "Customer-managed encryption keys",
+      "description": "Problem: Regulated customers require control over encryption keys.\nOutcome: Customers bring their own keys from AWS KMS or GCP KMS.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Enterprise readiness",
+        "p_team": [
+          "Platform"
+        ],
+        "p_priority": "P2",
+        "p_effort": "L",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Financial-services deals unblocked: 4",
+        "p_external": true
+      },
+      "position": 4
+    },
+    {
+      "id": "r28",
+      "title": "Localization: French, German, Japanese",
+      "description": "Problem: Non-English trials activate at half the rate.\nOutcome: The full UI and emails are available in three more languages.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Activation",
+        "p_team": [
+          "Growth"
+        ],
+        "p_priority": "P2",
+        "p_effort": "M",
+        "p_confidence": "Medium",
+        "p_target": null,
+        "p_metric": "Activation in localized markets matches English",
+        "p_external": true
+      },
+      "position": 5
+    },
+    {
+      "id": "r29",
+      "title": "Partner and reseller billing",
+      "description": "Problem: Resellers cannot bill on behalf of their clients.\nOutcome: Partners manage billing for many customer workspaces.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Monetization",
+        "p_team": [
+          "Core",
+          "Data"
+        ],
+        "p_priority": "P3",
+        "p_effort": "L",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Partner-sourced revenue: 10% of new ARR",
+        "p_external": false
+      },
+      "position": 6
+    },
+    {
+      "id": "r30",
+      "title": "Real-time collaborative docs",
+      "description": "Problem: Specs live in other tools, away from the tasks they describe.\nOutcome: Teams co-edit documents linked to tasks.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Retention",
+        "p_team": [
+          "Core"
+        ],
+        "p_priority": "P2",
+        "p_effort": "XL",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Docs created per active project: 3",
+        "p_external": true
+      },
+      "position": 7
+    },
+    {
+      "id": "r31",
+      "title": "Multi-region active-active",
+      "description": "Problem: A single-region outage takes down all customers.\nOutcome: Traffic fails over between regions automatically.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Platform health",
+        "p_team": [
+          "Platform"
+        ],
+        "p_priority": "P3",
+        "p_effort": "XL",
+        "p_confidence": "Low",
+        "p_target": null,
+        "p_metric": "Availability 99.99%",
+        "p_external": false
+      },
+      "position": 8
+    },
+    {
+      "id": "r32",
+      "title": "Warehouse export to Snowflake and BigQuery",
+      "description": "Problem: Analysts scrape the API to build reports.\nOutcome: Scheduled exports land in the customer's data warehouse.",
+      "values": {
+        "p_horizon": "Later",
+        "p_status": "Not started",
+        "p_theme": "Enterprise readiness",
+        "p_team": [
+          "Data"
+        ],
+        "p_priority": "P3",
+        "p_effort": "M",
+        "p_confidence": "Medium",
+        "p_target": null,
+        "p_metric": "Enterprise workspaces with export enabled: 30%",
+        "p_external": true
+      },
+      "position": 9
+    }
+  ],
+  "viewState": {
+    "groupBy": "p_horizon"
+  },
+  "exportedAt": "2026-12-08T00:24:51.338Z"
+}

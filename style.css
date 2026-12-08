@@ -130,7 +130,8 @@ body.drag-active::before {
     border-bottom: 1px solid var(--color-border);
     background-color: var(--color-bg);
     gap: 16px;
-    backdrop-filter: blur(10px);
+    position: relative;
+    z-index: 10;
 }
 
 .toolbar-left {
@@ -529,8 +530,8 @@ body.drag-active::before {
 
 .card-properties-actions {
     display: flex;
-    justify-content: flex-end;
-    padding-top: 12px;
+    justify-content: flex-start;
+    padding-top: 4px;
 }
 
 .card-checkbox {
@@ -808,6 +809,10 @@ body.drag-active::before {
     line-height: 1.2;
 }
 
+#cardModal .modal-header {
+    padding: 16px 24px;
+}
+
 .modal-header-actions {
     display: flex;
     align-items: center;
@@ -818,19 +823,25 @@ body.drag-active::before {
     flex: 1;
     font-size: 24px;
     font-weight: var(--font-weight-semibold);
-    border: 1px solid var(--color-border);
+    border: 1px solid transparent;
     background: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-family);
-    padding: 12px 16px;
+    padding: 4px 8px;
+    margin-left: -8px;
     border-radius: var(--radius-md);
     cursor: text;
     line-height: 1.2;
     transition: all var(--transition-normal);
+    min-width: 0;
+}
+
+.card-title-input::placeholder {
+    color: var(--color-text-tertiary);
 }
 
 .card-title-input:hover {
-    border-color: var(--color-text-tertiary);
+    background-color: var(--color-bg-secondary);
 }
 
 .card-title-input:focus {
@@ -881,6 +892,10 @@ body.drag-active::before {
     background-color: var(--color-bg-secondary);
 }
 
+#deleteCardBtn:hover {
+    color: var(--color-danger);
+}
+
 .modal-body {
     flex: 1;
     overflow-y: auto;
@@ -892,8 +907,8 @@ body.drag-active::before {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-top: 24px;
-    padding-top: 24px;
+    margin-top: 16px;
+    padding-top: 16px;
     border-top: 1px solid var(--color-border);
 }
 
@@ -935,7 +950,7 @@ body.drag-active::before {
 .card-properties {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 2px;
 }
 
 .property-field {
@@ -943,22 +958,20 @@ body.drag-active::before {
     grid-template-columns: 150px 1fr;
     gap: 16px;
     align-items: start;
-    padding: 8px 0;
-    min-height: 40px;
+    padding: 4px 8px;
+    margin: 0 -8px;
+    border-radius: var(--radius-md);
 }
 
 .property-field:hover {
     background-color: var(--color-bg-secondary);
-    margin: 0 -8px;
-    padding: 8px 8px;
-    border-radius: var(--radius-md);
 }
 
 .property-field-header {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding-top: 8px;
+    min-height: 32px;
 }
 
 .property-field-label {
@@ -983,6 +996,15 @@ body.drag-active::before {
     font-size: 14px;
     transition: all var(--transition-fast);
     width: 100%;
+}
+
+.property-field-input[type="date"],
+.property-field-input[type="number"] {
+    max-width: 200px;
+}
+
+.property-field-input::placeholder {
+    color: var(--color-text-tertiary);
 }
 
 .property-field-input:hover {
@@ -1062,6 +1084,7 @@ body.drag-active::before {
     flex-wrap: wrap;
     gap: 6px;
     width: 100%;
+    padding: 3px 0;
 }
 
 .select-option {
@@ -1451,4 +1474,21 @@ body.drag-active::before {
     .column {
         width: 280px
     }
+}
+
+/* Icons */
+.icon {
+    flex-shrink: 0;
+    pointer-events: none;
+}
+
+button:where(:has(> .icon)) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.btn-link:has(> .icon) {
+    justify-content: flex-start;
 }

@@ -1,0 +1,122 @@
+# Agent instructions
+
+A single-page Kanban board in plain HTML, CSS and JavaScript. Cards are records with user-defined properties, grouped into columns by one property. Data lives in the browser's localStorage. No build step, no package.json, no tests.
+
+## Project layout
+
+| File | Contents |
+|---|---|
+| `index.html` | Markup for the toolbar, settings panel and modals. An inline script in `<head>` defines the DOM helpers `qs`, `qsa`, `ready` and `el` |
+| `app.js` | One `KanbanApp` class: storage, schema and records, board rendering, modals, drag and drop, import and export |
+| `icons.js` | Lucide icon path data and `icon(name, size)`. Elements with `data-icon="name"` get their icon on page load |
+| `style.css` | All styles. Colors and spacing come from CSS variables in `:root`, overridden under `[data-theme="dark"]` |
+| `samples/roadmap.json` | 32 roadmap cards with 10 custom properties, in the app's import format |
+| `doc/` | Plans and notes (gitignored) |
+
+SortableJS and MicroModal load from a CDN with `defer`.
+
+### Data model
+
+- `schema`: property definitions `{ id, name, type, visible, order, options, optionColors, columnOrder }`. The first is the built-in Title property (`isTitle: true`).
+- `records`: cards `{ id, title, description, values: { [propertyId]: value }, position }`. Empty values are `null`.
+- `viewState`: `{ groupBy: propertyId }`.
+- Property types: `text`, `number`, `select`, `multi-select` (array value), `date` (`YYYY-MM-DD` string), `checkbox` (boolean).
+- localStorage keys: `kanban_schema`, `kanban_records`, `kanban_view`, `kanban_theme`.
+- Column keys on the board are strings. Convert them back to typed values with `columnKeyToValue`.
+
+## Running and verifying
+
+- Start the dev server from the project root: `npx browser-sync start --server --files 'index.html, style.css, app.js, icons.js' --port 8888 --no-open`. It reloads on JS and HTML changes and injects CSS changes.
+- The app runs at `http://localhost:8888`.
+- Test a change by running it in the browser (Playwright), never by reading the code alone. Report what you observed: screenshots, console output, stored values. Say plainly what you did not check.
+- The Playwright browser window may be the one the user is looking at. Its localStorage holds their board. Ask before importing, deleting or resetting data in it.
+- For test data, import `samples/roadmap.json` through the app (`app.loadFromFile`) so it goes through validation and normalization.
+- `node --check app.js` catches syntax errors. Pure methods can be tested in Node by loading `app.js` into a `vm` context with `ready` stubbed.
+
+## Priority when instructions conflict
+
+1. Working code over perfect code
+2. Conciseness over comprehensiveness
+3. Standards compliance over personal preference
+
+## Development workflow
+
+### Git operations
+
+- Use git commands for file operations: `git rm` instead of `rm`, `git mv` instead of `mv`, so history follows the file. New files can be created normally, then `git add`.
+- No git state changes (commit, push, checkout, reset, rebase, merge, stash) without explicit approval.
+
+### Documentation
+
+- When I say "store this" after you produce an extended plan or summary, store it in `doc/`
+- Ideas go in `doc/ideas.md`
+- When you update a documentation file, update its table of contents
+
+## Code standards
+
+### Coding approach
+
+- Avoid rewriting or restructuring working code unnecessarily
+- Make only the changes needed for the stated goal; flag other problems instead of fixing them
+- Ask when unsure about existing patterns
+
+### All code
+
+- Favor simplicity, fewer dependencies, concise code
+- Naming: PascalCase classes, camelCase methods and variables, kebab-case CSS classes
+- Indentation: 4 spaces in JS and CSS; tabs in `index.html`
+- Comments: one line, only when the code cannot say it itself
+- Error handling: `try`/`catch` around parsing and file reads, `alert` for user-facing errors, graceful degradation
+- No emojis in code, UI or Markdown (unicode ✓ and ✗ are acceptable in Markdown). Use Lucide icons via `icon()` or `data-icon` in the UI
+- Sentence case for Markdown headings and UI labels
+
+### JavaScript
+
+- No frameworks or heavy libraries
+- No semicolons except when required (line starts with `[`, `(`, `` ` ``, `+`, `-`, `/`); use a leading semicolon for IIFEs: `;(() => {})()`
+- Load external JS with `defer`
+- Wrap inline JS that touches the DOM in `ready()` (DOMContentLoaded)
+- Arrow functions, `const`/`let` (never `var`), template literals for interpolation, single quotes otherwise
+- Prefer destructuring, spread, optional chaining (`?.`), nullish coalescing (`??`)
+- Ternaries and guard clauses over nested if/else
+- `async`/`await` over `.then()` chains
+
+### Consistency checks
+
+Before finishing a change, check that it matches the existing patterns:
+
+- DOM: build elements with `el()` and look them up with `qs`/`qsa`. Put user text in with `text:` or `textContent`, never `innerHTML`
+- Data: read through `getProperty`/`getRecord`, write through `setRecordPropertyValue`/`updateRecord`/`updateProperty`, which save to storage
+- After schema changes, call `updateGroupByDropdown()` and re-render the board
+- Use `isSelectType(type)` rather than comparing to `'select'` and `'multi-select'` separately
+- Colors and spacing: use the CSS variables, so dark mode works
+
+When you notice an inconsistency, mention it and ask if I want it fixed, even if it's outside the immediate task.
+
+## Communication style
+
+- Be polite, friendly and direct
+- Limit cheerleading phrases like "that's absolutely right" or "great question"
+- Tell me when ideas are flawed, incomplete or poorly thought through
+- Focus on practical problems and realistic solutions
+
+### Writing style
+
+These rules apply to chat replies, docs in `doc/`, commit messages and reports.
+
+- Write for a smart non-specialist. Short, plain sentences.
+- Say who did what, with the verb visible ("the import overwrites the schema"), not a nominalised chain ("schema overwrite dynamics").
+- Never coin a term. Use names that already exist in the code or docs; if a label is needed, say what it refers to.
+- No language tricks that make an observation sound like an insight: no catchy names, no gratuitous counterintuitive framing, no mic-drop sentences.
+- No throat-clearing ("Great question", "Let's dive in"), no meta-commentary ("It's worth noting", "Here's the thing", "The key insight is"), no negation frames ("Not X, but Y"), no "load-bearing".
+- No em dashes; use commas, colons, semicolons or full stops.
+- Prefer concrete nouns and numbers ("12 cards in 3 columns") over abstractions ("the dataset").
+
+### Reports and plans
+
+For longer write-ups stored in `doc/`:
+
+- Open with the short answer in a few plain sentences, then a table of contents.
+- Sentence-case headings.
+- Tables where they help comparison; short numbered lists over long paragraphs.
+- State gaps plainly: what was not found, not checked, or uncertain.

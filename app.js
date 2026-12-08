@@ -48,6 +48,18 @@ class KanbanApp {
         this.records = records ? JSON.parse(records) : []
         this.viewState = viewState ? JSON.parse(viewState) : { groupBy: null }
         this.theme = theme ? theme : 'light'
+        this.coerceTypedValues(this.schema, this.records)
+    }
+
+    coerceTypedValues(schema, records) {
+        schema.forEach(({ id, type }) => {
+            if (type !== 'checkbox' && type !== 'number') return
+            records.forEach(({ values }) => {
+                const v = values?.[id]
+                if (typeof v !== 'string') return
+                values[id] = type === 'checkbox' ? v === 'true' : (v.trim() === '' || isNaN(v) ? null : Number(v))
+            })
+        })
     }
 
     saveToStorage() {
@@ -68,22 +80,6 @@ class KanbanApp {
         return JSON.stringify(data, null, 2)
     }
 
-    importFromJSON(jsonStr) {
-        try {
-            const data = JSON.parse(jsonStr)
-            if (!data.schema || !data.records) {
-                throw new Error('Invalid JSON format')
-            }
-            this.schema = data.schema
-            this.records = data.records
-            this.viewState = data.viewState || { groupBy: null }
-            this.saveToStorage()
-            this.render()
-        } catch (error) {
-            alert('Error importing JSON: ' + error.message)
-        }
-    }
-
     // ===== Property Management =====
     createTitleProperty() {
         return {
@@ -96,7 +92,7 @@ class KanbanApp {
         }
     }
 
-    addProperty(name, type = 'text', options = []) {
+    addProperty(name, type = 'text', options = [], optionColors = {}) {
         const property = {
             id: this.generateId(),
             name,
@@ -104,7 +100,7 @@ class KanbanApp {
             visible: true,
             order: this.schema.length,
             options: this.isSelectType(type) ? options : [],
-            optionColors: {},
+            optionColors,
             columnOrder: []
         }
         this.schema.push(property)
@@ -183,7 +179,7 @@ class KanbanApp {
     }
 
     // ===== Record Management =====
-    createRecord(title = 'Untitled') {
+    createRecord(title = '') {
         const record = {
             id: this.generateId(),
             title,
@@ -320,6 +316,15 @@ class KanbanApp {
         }
     }
 
+    columnKeyToValue(property, columnKey, currentValue = null, sourceKey = null) {
+        if (columnKey === '__empty__') return null
+        if (property.type === 'number') return Number(columnKey)
+        if (property.type === 'checkbox') return columnKey === 'true'
+        if (property.type !== 'multi-select') return columnKey
+        const rest = Array.isArray(currentValue) ? currentValue.filter(v => v !== columnKey && v !== sourceKey) : []
+        return [columnKey, ...rest]
+    }
+
     // ===== Theme Management =====
     setupTheme() {
         const htmlElement = document.documentElement
@@ -397,6 +402,7 @@ class KanbanApp {
         const input = document.createElement('input')
         input.type = type
         input.className = type === 'checkbox' ? 'property-field-checkbox' : 'property-field-input'
+        if (type === 'text' || type === 'number') input.placeholder = 'Empty'
         
         const value = record.values[property.id]
         if (type === 'checkbox') {
@@ -520,24 +526,23 @@ class KanbanApp {
         }
     }
 
-    createOptionItem(value, onDelete, onChange, property) {
+    createOptionItem(item, onDelete) {
         const itemEl = document.createElement('div')
         itemEl.className = 'option-item'
-        
+
         const dragHandle = document.createElement('div')
         dragHandle.className = 'option-drag-handle'
-        dragHandle.textContent = '⋮⋮'
-        
+        dragHandle.innerHTML = icon('grip-vertical', 14)
+
         const input = document.createElement('input')
         input.type = 'text'
-        input.value = value
-        if (onChange) input.onchange = onChange
-        
+        input.value = item.value
+        input.oninput = () => { item.value = input.value }
+
         const colorButton = document.createElement('button')
         colorButton.className = 'option-color-button'
         colorButton.type = 'button'
-        const currentColor = property?.optionColors?.[value] || '#e5e7eb'
-        colorButton.style.backgroundColor = currentColor
+        colorButton.style.backgroundColor = item.color || '#e5e7eb'
         
         const colorPalette = document.createElement('div')
         colorPalette.className = 'color-palette'
@@ -550,8 +555,7 @@ class KanbanApp {
             colorOption.style.backgroundColor = color
             colorOption.title = name
             colorOption.onclick = () => {
-                if (!property.optionColors) property.optionColors = {}
-                property.optionColors[value] = color
+                item.color = color
                 colorButton.style.backgroundColor = color
                 colorPalette.classList.remove('open')
             }
@@ -569,7 +573,8 @@ class KanbanApp {
         
         const deleteBtn = document.createElement('button')
         deleteBtn.type = 'button'
-        deleteBtn.textContent = '×'
+        deleteBtn.innerHTML = icon('x', 14)
+        deleteBtn.setAttribute('aria-label', 'Delete option')
         deleteBtn.onclick = onDelete
         
         const colorContainer = document.createElement('div')
@@ -595,7 +600,7 @@ class KanbanApp {
         if (!this.viewState.groupBy) {
             container.innerHTML = `
                 <div class="board-empty">
-                    <div class="board-empty-icon">📋</div>
+                    <div class="board-empty-icon">${icon('kanban', 40)}</div>
                     <div class="board-empty-title">No grouping selected</div>
                     <div class="board-empty-text">Select a field to group by from the dropdown above</div>
                 </div>
@@ -634,12 +639,7 @@ class KanbanApp {
         const isEmptyColumn = columnKey === '__empty__'
         const titleClass = isEmptyColumn ? 'column-title column-title-empty' : 'column-title'
         
-        header.innerHTML = `
-            <div class="${titleClass}">
-                ${column.label}
-                <span class="column-count">${column.records.length}</span>
-            </div>
-        `
+        header.appendChild(el('div', { class: titleClass }, column.label, el('span', { class: 'column-count', text: String(column.records.length) })))
 
         const cardsList = document.createElement('div')
         cardsList.className = 'cards-list'
@@ -652,12 +652,12 @@ class KanbanApp {
 
         const newCardBtn = document.createElement('button')
         newCardBtn.className = 'new-card-button'
-        newCardBtn.textContent = '+ New card'
+        newCardBtn.innerHTML = `${icon('plus', 14)} New card`
         newCardBtn.onclick = () => {
             const record = this.createRecord()
-            // Optionally set the groupBy field value
-            if (this.viewState.groupBy && columnKey !== '__empty__') {
-                this.setRecordPropertyValue(record.id, this.viewState.groupBy, columnKey)
+            const groupProperty = this.getProperty(this.viewState.groupBy)
+            if (groupProperty && columnKey !== '__empty__') {
+                this.setRecordPropertyValue(record.id, groupProperty.id, this.columnKeyToValue(groupProperty, columnKey))
             }
             this.openCardModal(record.id)
         }
@@ -672,7 +672,7 @@ class KanbanApp {
     createCardElement(record) {
         const dragHandle = el('div', {
             class: 'card-drag-handle',
-            html: '⋮⋮'
+            html: icon('grip-vertical', 14)
         })
 
         const title = el('div', {
@@ -694,7 +694,7 @@ class KanbanApp {
                     if (property.type === 'checkbox') {
                         const checkbox = el('span', {
                             class: value ? 'card-checkbox checked' : 'card-checkbox',
-                            text: '✓'
+                            html: icon('check', 12)
                         })
                         const label = el('span', { text: property.name })
                         propEl.appendChild(checkbox)
@@ -746,7 +746,7 @@ class KanbanApp {
         if (!record) return
 
         const titleInput = qs('#cardTitle')
-        titleInput.value = record.title
+        titleInput.value = record.title ?? ''
 
         const descriptionInput = qs('#cardDescription')
         descriptionInput.value = record.description || ''
@@ -819,68 +819,59 @@ class KanbanApp {
         const typeSelect = qs('#propertyTypeSelect')
         typeSelect.value = property.type
 
-        const optionsContainer = qs('#optionsContainer')
-        if (this.isSelectType(property.type)) {
-            optionsContainer.classList.remove('hidden')
-            this.renderOptionsEditor(property)
-        } else {
-            optionsContainer.classList.add('hidden')
-        }
+        this.optionDraft = (property.options || []).map(value => ({ original: value, value, color: property.optionColors?.[value] }))
+        this.renderOptionsEditor()
 
-        typeSelect.onchange = () => {
-            if (this.isSelectType(typeSelect.value)) {
-                optionsContainer.classList.remove('hidden')
-                this.renderOptionsEditor({ ...property, type: typeSelect.value })
-            } else {
-                optionsContainer.classList.add('hidden')
-            }
-        }
+        const optionsContainer = qs('#optionsContainer')
+        const toggleOptions = () => optionsContainer.classList.toggle('hidden', !this.isSelectType(typeSelect.value))
+        toggleOptions()
+        typeSelect.onchange = toggleOptions
 
         const modal = qs('#propertyEditorModal')
         modal.classList.remove('hidden')
     }
 
-    renderOptionsEditor(property) {
+    renderOptionsEditor() {
         const optionsList = qs('#optionsList')
         optionsList.innerHTML = ''
 
-        const options = property.options || []
-        options.forEach((option, index) => {
-            const itemEl = this.createOptionItem(
-                option,
-                () => {
-                    options.splice(index, 1)
-                    if (property.optionColors) {
-                        delete property.optionColors[option]
-                    }
-                    this.renderOptionsEditor(property)
-                },
-                (e) => {
-                    const oldValue = options[index]
-                    const newValue = e.target.value
-                    options[index] = newValue
-                    // Update color mapping if it exists
-                    if (property.optionColors && property.optionColors[oldValue]) {
-                        property.optionColors[newValue] = property.optionColors[oldValue]
-                        delete property.optionColors[oldValue]
-                    }
-                },
-                property
-            )
-            optionsList.appendChild(itemEl)
+        this.optionDraft.forEach(item => {
+            optionsList.appendChild(this.createOptionItem(item, () => {
+                this.optionDraft = this.optionDraft.filter(i => i !== item)
+                this.renderOptionsEditor()
+            }))
         })
 
-        // Make options list sortable
-        if (optionsList && typeof Sortable !== 'undefined') {
-            Sortable.create(optionsList, {
-                animation: 150,
-                ghostClass: 'sortable-ghost',
-                onEnd: (evt) => {
-                    // Reorder the options array
-                    const movedItem = options.splice(evt.oldIndex, 1)[0]
-                    options.splice(evt.newIndex, 0, movedItem)
-                }
-            })
+        this.optionsSortable ??= window.Sortable?.create(optionsList, {
+            handle: '.option-drag-handle',
+            animation: 150,
+            ghostClass: 'sortable-ghost',
+            onEnd: ({ oldIndex, newIndex }) => {
+                const [moved] = this.optionDraft.splice(oldIndex, 1)
+                this.optionDraft.splice(newIndex, 0, moved)
+            }
+        })
+    }
+
+    applyOptionChanges(property, draft) {
+        const kept = draft.map(i => ({ ...i, value: i.value.trim() || i.original })).filter(i => i.value)
+        const keptValues = new Set(kept.map(i => i.value))
+        const renames = new Map(kept.filter(i => i.original != null).map(i => [i.original, i.value]))
+        const removed = new Set((property.options || []).filter(o => !renames.has(o) && !keptValues.has(o)))
+        const mapValue = v => removed.has(v) ? null : (renames.get(v) ?? v)
+        const mapList = list => [...new Set(list.map(mapValue).filter(v => v !== null))]
+
+        this.records.forEach(record => {
+            const value = record.values[property.id]
+            if (value === null || value === undefined) return
+            const mapped = Array.isArray(value) ? mapList(value) : mapValue(value)
+            record.values[property.id] = Array.isArray(mapped) && mapped.length === 0 ? null : mapped
+        })
+        property.columnOrder = mapList(property.columnOrder || [])
+
+        return {
+            options: [...new Set(kept.map(i => i.value))],
+            optionColors: Object.fromEntries(kept.filter(i => i.color).map(i => [i.value, i.color]))
         }
     }
 
@@ -1007,13 +998,7 @@ class KanbanApp {
 
         qs('#fileInput').onchange = (e) => {
             const file = e.target.files[0]
-            if (file) {
-                const reader = new FileReader()
-                reader.onload = (event) => {
-                    this.importFromJSON(event.target.result)
-                }
-                reader.readAsText(file)
-            }
+            if (file) this.showImportConfirmation(file)
             e.target.value = ''
         }
 
@@ -1062,7 +1047,7 @@ class KanbanApp {
         qs('#cardTitle').onchange = () => {
             if (this.currentCardId) {
                 this.updateRecord(this.currentCardId, {
-                    title: qs('#cardTitle').value || 'Untitled'
+                    title: qs('#cardTitle').value.trim()
                 })
                 this.showSavedIndicator()
                 this.renderBoard()
@@ -1100,6 +1085,7 @@ class KanbanApp {
             const type = qs('#newPropertyTypeSelect').value
             if (name) {
                 const property = this.addProperty(name, type, [])
+                this.updateGroupByDropdown()
                 if (this.isSelectType(type)) {
                     this.openPropertyEditorModal(null, property)
                 }
@@ -1128,20 +1114,9 @@ class KanbanApp {
 
             const name = qs('#propertyNameInput').value
             const type = qs('#propertyTypeSelect').value
-            
-            let options = []
-            if (this.isSelectType(type)) {
-                const optionInputs = qsa('#optionsList input[type="text"]')
-                options = Array.from(optionInputs).map(input => input.value).filter(v => v)
-            }
+            const optionUpdates = this.isSelectType(type) ? this.applyOptionChanges(property, this.optionDraft) : { options: [] }
 
-            // Include optionColors in the update
-            this.updateProperty(this.currentPropertyId, { 
-                name, 
-                type, 
-                options,
-                optionColors: property.optionColors || {}
-            })
+            this.updateProperty(this.currentPropertyId, { name, type, ...optionUpdates })
             this.closeModal('#propertyEditorModal')
             
             this.updateGroupByDropdown()
@@ -1154,13 +1129,9 @@ class KanbanApp {
 
         qs('#addOptionBtn').onclick = () => {
             if (!this.currentPropertyId) return
-            const property = this.getProperty(this.currentPropertyId)
-            if (!property) return
-            
-            const optionsList = qs('#optionsList')
-            const itemEl = this.createOptionItem('New option', () => itemEl.remove(), null, property)
-            const input = itemEl.querySelector('input[type="text"]')
-            optionsList.appendChild(itemEl)
+            this.optionDraft.push({ original: null, value: 'New option' })
+            this.renderOptionsEditor()
+            const input = qs('#optionsList .option-item:last-child input[type="text"]')
             input.focus()
             input.select()
         }
@@ -1170,13 +1141,17 @@ class KanbanApp {
             const property = this.getProperty(this.currentPropertyId)
             if (!property) return
 
-            const newProperty = this.addProperty(
+            const copy = this.addProperty(
                 property.name + ' (copy)',
                 property.type,
-                property.options ? [...property.options] : []
+                property.options ? [...property.options] : [],
+                { ...property.optionColors }
             )
+            copy.columnOrder = [...(property.columnOrder || [])]
+            this.saveToStorage()
 
             qs('#propertyEditorModal').classList.add('hidden')
+            this.updateGroupByDropdown()
             if (this.currentCardId) {
                 this.openCardModal(this.currentCardId)
             }
@@ -1390,12 +1365,10 @@ class KanbanApp {
                     if (!record) return
 
                     // Update groupBy field if moving between columns
-                    if (sourceColumn !== destColumn && this.viewState.groupBy) {
-                        if (destColumn === '__empty__') {
-                            this.setRecordPropertyValue(recordId, this.viewState.groupBy, null)
-                        } else {
-                            this.setRecordPropertyValue(recordId, this.viewState.groupBy, destColumn)
-                        }
+                    const groupProperty = this.getProperty(this.viewState.groupBy)
+                    if (sourceColumn !== destColumn && groupProperty) {
+                        const value = this.columnKeyToValue(groupProperty, destColumn, record.values[groupProperty.id], sourceColumn)
+                        this.setRecordPropertyValue(recordId, groupProperty.id, value)
                     }
 
                     // Update positions within column
@@ -1485,7 +1458,8 @@ class KanbanApp {
             // Preserve original order, append new values at the end
             property.options = [...existingOptions, ...newValues]
         })
-        
+        this.coerceTypedValues(data.schema, data.records)
+
         return data
     }
 
