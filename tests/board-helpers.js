@@ -43,3 +43,12 @@ export const openEditor = async (page, cardId, propertyName) => {
 export const record = (page, id) => page.evaluate(id => window.app.getRecord(id), id)
 
 export const importJSON = (page, data) => page.evaluate(text => window.app.loadFromFile(new File([text], 'import.json', { type: 'application/json' })), JSON.stringify(data))
+
+export const dragCard = async (page, cardId, toColumn) => {
+    const from = await page.locator(`.card[data-record-id="${cardId}"] .card-title`).boundingBox()
+    const to = await page.locator(`.cards-list[data-column-key="${toColumn}"]`).boundingBox()
+    await page.mouse.move(from.x + 10, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width / 2, to.y + 20, { steps: 10 })
+    await page.mouse.up()
+}

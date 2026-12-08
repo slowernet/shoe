@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readBoard, readCards, cleanupBoards } from './helpers.js'
-import { createSampleBoard, openBoard, setGroup, field, openCard, openEditor, record } from './board-helpers.js'
+import { createSampleBoard, openBoard, setGroup, field, openCard, openEditor, record, dragCard } from './board-helpers.js'
 
 let other
 
@@ -40,7 +40,7 @@ test('drag appears in the other window with typed value', async ({ page }) => {
     await openBoard(page, id)
     await openBoard(other, id)
     const drag = async (cardId, toColumn) => {
-        await page.locator(`.card[data-record-id="${cardId}"] .card-drag-handle`).dragTo(page.locator(`.cards-list[data-column-key="${toColumn}"]`))
+        await dragCard(page, cardId, toColumn)
         await expect(other.locator(`.cards-list[data-column-key="${toColumn}"] .card[data-record-id="${cardId}"]`)).toBeVisible({ timeout: 2000 })
     }
 
