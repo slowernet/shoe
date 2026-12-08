@@ -149,8 +149,10 @@ Multi-select values are written as the whole array for that field, so the last w
 
 - Listener error: banner `Can't reach the board: <message>. Reload to try again.`, editing paused as when offline. The app does not resubscribe on its own.
 - Write rejected: `console.error(error)` and banner `Couldn't save your last change: <message>`. Firestore's next snapshot restores the server state; the banner hides after 5 seconds.
-- Firebase SDK import fails (CDN unreachable): the `<script type="module" src="/app.js">` element's `onerror` handler (fires when any module in the graph fails to load) shows `Couldn't load the app. Check your connection and reload.` A classic inline script also starts a 10-second timer as soon as it runs (not on `DOMContentLoaded`) and shows the same message if `window.app` is still unset, for a CDN that hangs instead of failing. If the app loads after the message appeared, the message is removed.
+- Firebase SDK import fails (CDN unreachable): the `<script type="module" src="/app.js">` element's `onerror` handler (fires when any module in the graph fails to load) shows `Couldn't load the app. Check your connection and reload.` A classic inline script also starts a 10-second timer as soon as it runs (not on `DOMContentLoaded`) and shows the same message if `window.appStarted` (set at the end of `KanbanApp.init()`) is still unset, for a CDN that hangs instead of failing. If the app loads after the message appeared, the message is removed.
 - `createBoard` fails: `alert('Couldn't create the board: <message>')`, stay on the start screen. If it has not settled after 10 seconds (Firestore holds offline writes without settling), `alert('Couldn't create the board: no connection.')`, stay on the start screen, and ignore a later settlement.
+
+> **Changed 2026-12-08:** the load-failure timer checks `window.appStarted` (from `window.app`). Why: `<div id="app">` makes `window.app` the element through named access on `window`, so the check never fired; the code has used `window.appStarted` since Task 3 (`425db7a`) and this note follows that commit. Approved by the partner ("update the spec").
 
 ### Security rules (`firestore.rules`)
 
