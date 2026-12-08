@@ -682,15 +682,19 @@ class KanbanApp {
 
         const contentWrapper = el('div', { class: 'card-content' }, title)
 
-        const visibleProperties = this.schema.filter(p => p.visible && !p.isTitle)
+        const visibleProperties = this.schema.filter(p => p.visible && !p.isTitle && p.id !== this.viewState.groupBy)
         if (visibleProperties.length > 0) {
             const propsContainer = el('div', { class: 'card-properties-preview' })
+            let compactRow = null
 
             visibleProperties.forEach(property => {
                 const value = record.values[property.id]
                 if (value !== null && value !== undefined && value !== '' && (!Array.isArray(value) || value.length > 0)) {
+                    const isCompact = this.isCompactProperty(property)
+                    if (isCompact && compactRow) return compactRow.appendChild(this.createPill(property, value))
                     const propEl = el('div', { class: 'card-property' })
-                    
+                    if (isCompact) compactRow = propEl
+
                     if (property.type === 'checkbox') {
                         const checkbox = el('span', {
                             class: value ? 'card-checkbox checked' : 'card-checkbox',
@@ -699,17 +703,9 @@ class KanbanApp {
                         const label = el('span', { text: property.name })
                         propEl.appendChild(checkbox)
                         propEl.appendChild(label)
-                    } else if (property.type === 'select' || property.type === 'multi-select') {
+                    } else if (this.isSelectType(property.type)) {
                         const values = Array.isArray(value) ? value : [value]
-                        values.forEach(val => {
-                            const pill = el('span', { class: 'card-property-pill', text: val })
-                            const color = property.optionColors?.[val]
-                            if (color) {
-                                pill.style.backgroundColor = color
-                                pill.style.color = this.getContrastColor(color)
-                            }
-                            propEl.appendChild(pill)
-                        })
+                        values.forEach(val => propEl.appendChild(this.createPill(property, val)))
                     } else if (Array.isArray(value)) {
                         propEl.textContent = value.join(', ')
                     } else if (property.type === 'date') {
@@ -737,6 +733,20 @@ class KanbanApp {
         
         cardEl.dataset.recordId = record.id
         return cardEl
+    }
+
+    createPill(property, value) {
+        const pill = el('span', { class: 'card-property-pill', text: value })
+        const color = property.optionColors?.[value]
+        if (color) {
+            pill.style.backgroundColor = color
+            pill.style.color = this.getContrastColor(color)
+        }
+        return pill
+    }
+
+    isCompactProperty(property) {
+        return property.type === 'select' && property.options?.length > 0 && property.options.every(o => o.length <= 3)
     }
 
     // ===== Modal Management =====
