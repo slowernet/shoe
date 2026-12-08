@@ -124,7 +124,7 @@ Departure: `firebase-admin` is pinned to 14.6.0, the latest release at install t
 Departure: `signInAs` waits for `window.appStarted` and `auth.authStateReady()` instead of a one-off `onUserChange` callback; both mean the first auth state has arrived.
 Departure: `tests/board-helpers.js` needed no change; `cleanupBoards` keeps its `page` parameter at call sites but no longer uses it.
 
-### - [ ] Task 2: `store.js` ownership, board list, claim, board read, import update, wider board snapshots
+### - [x] Task 2: `store.js` ownership, board list, claim, board read, import update, wider board snapshots
 
 **Files:** modify `public/store.js`, `public/app.js` (`applyRemoteBoard` and `createNewBoard` adapt), `public/import-export.js` (no op change needed if `setBoard` keeps its name; see Behavior), `tests/store-setup.spec.js`, `tests/store-sync.spec.js`.
 
@@ -154,6 +154,8 @@ Departure: `tests/board-helpers.js` needed no change; `cleanupBoards` keeps its 
     - `claimBoard sets owner and sole member`: ownerless board (Admin helper `owner: null`); `claimBoard(id, USERS.owner)`; `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, and no `name` field. Fails if a field is missing or the claim writes a name.
 - Existing store-sync tests sign in (`signInAs`) before calling store functions in the page.
 - Command: `npm --prefix tests test -- store-setup.spec.js store-sync.spec.js`, then the full suite once.
+
+Departure: `store-sync.spec.js` also signs in its second pages (`other`, `blocked`) as the owner, and `listMyBoards` uses one board the owner owns plus one owned by `USERS.editor` and shared with the owner (instead of two owned boards), so the list also covers boards shared with the user.
 
 ### - [ ] Task 3: Sign-in screen, auth-gated routing, reload on auth change, board list and sign-out
 

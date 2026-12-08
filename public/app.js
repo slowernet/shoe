@@ -1,4 +1,5 @@
 import * as store from '/store.js'
+import { currentEmail } from '/auth.js'
 import { utilMethods } from '/utils.js'
 import { boardMethods } from '/board.js'
 import { cardModalMethods } from '/card-modal.js'
@@ -67,9 +68,11 @@ class KanbanApp {
     }
 
     // ===== Snapshots and connection state =====
-    applyRemoteBoard(properties) {
-        if (properties === null) return this.showScreen('notFound')
-        this.schema = Object.entries(properties)
+    applyRemoteBoard(board) {
+        if (board === null) return this.showScreen('notFound')
+        const { name, ownerEmail, memberEmails, createdAt } = board
+        this.board = { name, ownerEmail, memberEmails, createdAt }
+        this.schema = Object.entries(board.properties ?? {})
             .map(([id, property]) => ({ id, ...property, visible: !this.hidden.includes(id) }))
             .sort((a, b) => a.order - b.order)
         if (this.viewState.groupBy && !this.getProperty(this.viewState.groupBy)) this.viewState.groupBy = null
@@ -240,7 +243,7 @@ class KanbanApp {
             finish()
             alert("Couldn't create the board: no connection.")
         }, 10000)
-        store.createBoard({ [title.id]: this.toStoredProperty(title, 0) }).then(boardId => {
+        store.createBoard({ [title.id]: this.toStoredProperty(title, 0) }, [], currentEmail()).then(boardId => {
             if (settled) return
             clearTimeout(timer)
             location.assign(`/b/${boardId}`)

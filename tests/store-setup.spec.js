@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { USERS, readBoard, readCards, readRawCards, trackBoard, titleProperties, cleanupBoards } from './helpers.js'
+import { USERS, signInAs, defaultBoardName, readBoard, readCards, readRawCards, trackBoard, titleProperties, cleanupBoards } from './helpers.js'
 
 const PATTERN = /^[a-z0-9]{5}(-[a-z0-9]{5}){3}$/
 
@@ -50,7 +50,13 @@ test('normalizeBoardId', async ({ page }) => {
 
 test('createBoard writes all cards', async ({ page }) => {
     const cards = Array.from({ length: 600 }, (_, i) => ({ id: `c${i}`, title: `Card ${i}`, description: '', position: i, values: {} }))
+    await signInAs(page, USERS.owner)
+    const before = new Date()
     const id = await storeCreateBoard(page, titleProperties(), cards)
+    const after = new Date()
+    const board = await readBoard(page, id)
+    expect([defaultBoardName(before), defaultBoardName(after)]).toContain(board.name)
+    expect(board).toMatchObject({ ownerEmail: USERS.owner, memberEmails: [USERS.owner] })
     const stored = await readCards(page, id)
     expect(stored).toHaveLength(600)
     expect(stored.find(c => c.id === 'c599')).toMatchObject({ title: 'Card 599', position: 599 })
