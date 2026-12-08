@@ -304,7 +304,12 @@ export const boardMethods = {
                 group: 'cards',
                 animation: 150,
                 ghostClass: 'sortable-ghost',
-                handle: '.card-drag-handle',
+                delay: 150,
+                delayOnTouchOnly: true,
+                forceFallback: true,
+                fallbackTolerance: 4,
+                fallbackClass: 'card-dragging',
+                fallbackOnBody: true,
                 onStart: () => this.startDrag(),
                 onEnd: (evt) => {
                     this.dragActive = false

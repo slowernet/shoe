@@ -448,6 +448,16 @@ body.drag-active::before {
     transition: all var(--transition-fast);
     box-shadow: 0 1px 3px var(--color-shadow-light);
     position: relative;
+    user-select: none;
+}
+
+/* The copy that follows the cursor while dragging; `rotate` composes with Sortable's inline transform */
+.card-dragging {
+    rotate: 2.5deg;
+    transform-origin: 50% 10% !important;
+    opacity: 1 !important;
+    transition: none;
+    box-shadow: 0 12px 28px var(--color-shadow-md);
 }
 
 .card:hover {
