@@ -11,7 +11,7 @@ A single-page Kanban board in plain HTML, CSS and JavaScript. Cards are records 
 | `icons.js` | Lucide icon path data and `icon(name, size)`. Elements with `data-icon="name"` get their icon on page load |
 | `style.css` | All styles. Colors and spacing come from CSS variables in `:root`, overridden under `[data-theme="dark"]` |
 | `samples/roadmap.json` | 32 roadmap cards with 10 custom properties, in the app's import format |
-| `doc/` | Plans and notes (gitignored) |
+| `docs/` | Plans, notes and specs (`docs/dietpowers/` holds dietpowers specs and plans) |
 
 SortableJS and MicroModal load from a CDN with `defer`.
 
@@ -48,8 +48,8 @@ SortableJS and MicroModal load from a CDN with `defer`.
 
 ### Documentation
 
-- When I say "store this" after you produce an extended plan or summary, store it in `doc/`
-- Ideas go in `doc/ideas.md`
+- When I say "store this" after you produce an extended plan or summary, store it in `docs/`
+- Ideas go in `docs/ideas.md`
 - When you update a documentation file, update its table of contents
 
 ## Code standards
@@ -102,7 +102,7 @@ When you notice an inconsistency, mention it and ask if I want it fixed, even if
 
 ### Writing style
 
-These rules apply to chat replies, docs in `doc/`, commit messages and reports.
+These rules apply to chat replies, docs in `docs/`, commit messages and reports.
 
 - Write for a smart non-specialist. Short, plain sentences.
 - Say who did what, with the verb visible ("the import overwrites the schema"), not a nominalised chain ("schema overwrite dynamics").
@@ -114,7 +114,7 @@ These rules apply to chat replies, docs in `doc/`, commit messages and reports.
 
 ### Reports and plans
 
-For longer write-ups stored in `doc/`:
+For longer write-ups stored in `docs/`:
 
 - Open with the short answer in a few plain sentences, then a table of contents.
 - Sentence-case headings.
