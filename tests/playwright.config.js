@@ -8,7 +8,7 @@ export default defineConfig({
     use: { baseURL: 'http://localhost:8888' },
     projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
     webServer: {
-        command: 'firebase emulators:start --only hosting --project shoe-slowernet',
+        command: 'firebase emulators:start --only hosting',
         url: 'http://localhost:8888',
         reuseExistingServer: true,
         cwd: '..',
