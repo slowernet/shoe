@@ -7,7 +7,8 @@ const CANONICAL = /^[a-z0-9]{5}(-[a-z0-9]{5}){3}$/
 const BATCH_SIZE = 500
 
 export const databaseId = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'shoe-test' : 'shoe-prod'
-export const db = initializeFirestore(initializeApp(config), {}, databaseId)
+export const app = initializeApp(config)
+export const db = initializeFirestore(app, {}, databaseId)
 
 const hyphenate = raw => raw.match(/.{5}/g).join('-')
 

@@ -3,6 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /boards/{boardId} {
       allow get, create, update, delete: if boardId.matches('^[a-z0-9]{5}(-[a-z0-9]{5}){3}$');
+      allow list: if request.auth != null && request.auth.token.email.lower() in resource.data.memberEmails;
       match /cards/{cardId} {
         allow read, write: if boardId.matches('^[a-z0-9]{5}(-[a-z0-9]{5}){3}$');
       }

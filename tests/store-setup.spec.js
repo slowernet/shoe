@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test'
-import { readBoard, readCards, readRawCards, trackBoard, titleProperties, cleanupBoards } from './helpers.js'
+import { USERS, readBoard, readCards, readRawCards, trackBoard, titleProperties, cleanupBoards } from './helpers.js'
 
 const PATTERN = /^[a-z0-9]{5}(-[a-z0-9]{5}){3}$/
 
 const storeCreateBoard = async (page, properties, cards = []) => {
-    const id = await page.evaluate(async ({ properties, cards }) => (await import('/store.js')).createBoard(properties, cards), { properties, cards })
+    const id = await page.evaluate(async ({ properties, cards, ownerEmail }) => (await import('/store.js')).createBoard(properties, cards, ownerEmail), { properties, cards, ownerEmail: USERS.owner })
     trackBoard(id)
     return id
 }

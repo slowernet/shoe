@@ -55,7 +55,7 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
 
 ## Tasks
 
-### - [ ] Task 1: Test harness on the Admin SDK, `auth.js`, and checks of the spec's unverified assumptions
+### - [x] Task 1: Test harness on the Admin SDK, `auth.js`, and checks of the spec's unverified assumptions
 
 **Files:** create `public/auth.js`, `tests/auth-setup.spec.js`; modify `public/store.js` (export `app`), `firestore.rules` (interim list rule, see Behavior), `tests/package.json`, `tests/helpers.js`, `tests/board-helpers.js`, `tests/store-setup.spec.js`, `tests/rules.spec.js` (temporarily, see Behavior), `CLAUDE.md` (test setup note), `.gitignore` if needed.
 
@@ -117,6 +117,12 @@ Additional working rules (from the spec's Rollout section and the owner's prefer
     - `auth.js maps users and reports sign-in changes`: `toAppUser({ email: 'Mixed.Case@Example.COM', displayName: 'X', photoURL: null })` returns `email: 'mixed.case@example.com'` and `toAppUser(null)` returns `null` (fails if the mapper does not lowercase); after `signInAs(page, USERS.owner)`, `onUserChange` delivers `{ email: USERS.owner }` and `currentEmail()` returns it; after `signOut()`, the callback gets `null` (fails if sign-out is not reported).
     - `admin helpers write ownership fields`: `createTestBoard(page, { createdAt: new Date(2026, 11, 8, 17, 32) })` then `readBoard` shows `ownerEmail: USERS.owner`, `memberEmails: [USERS.owner]`, `name: 'Untitled - 2026-12-08 17:32'`; `createTestBoard(page, { name: null })` has no `name`; `createTestBoard(page, { owner: null })` shows none of the three. Fails if the helper omits or always writes them.
 - Command: `npm --prefix tests test -- auth-setup.spec.js rules.spec.js store-setup.spec.js`, then the full suite once.
+
+Departure: Google provider: manual check by Eliot (criterion 14).
+Departure: the shoe-test-only rules deploy command is `firebase deploy --only firestore:shoe-test --project shoe-slowernet` (dry run passed; firebase-tools 15.38.1 `firestore/fsConfig.js` selects only the `firebase.json` entry whose `database` is `shoe-test`). The interim rules were deployed with it.
+Departure: `firebase-admin` is pinned to 14.6.0, the latest release at install time (14.x is the current major and supports named databases), instead of the latest 13.x.
+Departure: `signInAs` waits for `window.appStarted` and `auth.authStateReady()` instead of a one-off `onUserChange` callback; both mean the first auth state has arrived.
+Departure: `tests/board-helpers.js` needed no change; `cleanupBoards` keeps its `page` parameter at call sites but no longer uses it.
 
 ### - [ ] Task 2: `store.js` ownership, board list, claim, board read, import update, wider board snapshots
 

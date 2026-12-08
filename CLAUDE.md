@@ -37,8 +37,9 @@ SortableJS and MicroModal load from a CDN with `defer`.
 ## Running and verifying
 
 - Start the dev server from the project root: `firebase emulators:start --only hosting`. The app runs at `http://localhost:8888` and reads and writes the real `shoe-test` database.
-- Deploy rule changes with `firebase deploy --only firestore` (publishes `firestore.rules` to `shoe-test` and `shoe-prod`). Deploying the site (`firebase deploy`) is outward-facing; ask first.
-- Tests: `npm --prefix tests install` once, then `npm --prefix tests test` (starts the Hosting emulator if it is not running). Tests create boards in `shoe-test` and delete them afterwards.
+- Deploy rule changes to `shoe-test` only with `firebase deploy --only firestore:shoe-test --project shoe-slowernet`. `firebase deploy --only firestore` publishes `firestore.rules` to both `shoe-test` and `shoe-prod`; deploying to `shoe-prod` or deploying the site (`firebase deploy`) is outward-facing; ask first.
+- Tests: `npm --prefix tests install` once, then `npm --prefix tests test` (starts the Hosting emulator if it is not running). Tests create boards in `shoe-test` through the Firebase Admin SDK and delete them afterwards.
+- Tests read the service-account key from `.secrets/service-account.json` (gitignored), or from `GOOGLE_APPLICATION_CREDENTIALS` if set. Test users are the fixed `USERS` emails in `tests/helpers.js`, kept in the real `shoe-slowernet` Auth project and reused across runs.
 - Test a change by running it in the browser (Playwright), never by reading the code alone. Report what you observed: screenshots, console output, stored values. Say plainly what you did not check.
 - The Playwright browser window may be the one the user is looking at. Its localStorage holds their board. Ask before importing, deleting or resetting data in it.
 - For test data, import `tests/fixtures/roadmap.json` through the app (`app.loadFromFile`) so it goes through validation and normalization.
