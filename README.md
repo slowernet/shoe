@@ -28,7 +28,7 @@ The repository is configured for the maintainer's project. To run your own copy:
     firebase apps:sdkconfig web -P <project-id>
     ```
     Copy the printed `apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId` and `appId` into `public/firebase-config.js`. This config is public by design; access is controlled by `firestore.rules`.
-7. Point the CLI at your project: `firebase use <project-id>` (this updates `.firebaserc`), and change `--project shoe-slowernet` to `--project <project-id>` in `tests/playwright.config.js`.
+7. Point the repository at your project: set `"default": "<project-id>"` in `.firebaserc`, and change `--project shoe-slowernet` to `--project <project-id>` in `tests/playwright.config.js`.
 8. Deploy the security rules to both databases: `firebase deploy --only firestore`.
 
 ## Running locally
