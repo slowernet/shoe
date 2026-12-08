@@ -8,7 +8,12 @@ A single-page Kanban board in plain HTML, CSS and JavaScript. Cards are records 
 |---|---|
 | `public/` | Everything Firebase Hosting serves; nothing outside it is deployed |
 | `public/index.html` | Markup for the screens, toolbar, settings panel and modals. An inline script in `<head>` defines the DOM helpers `qs`, `qsa`, `ready` and `el` |
-| `public/app.js` | ES module with the `KanbanApp` class: routing, snapshots, writes, banners, online state, rendering, modals, import and export |
+| `public/app.js` | ES module with the `KanbanApp` class: start-up, routing and screens, snapshots, `write()`, banners, online state, view settings, theme, settings panel, event wiring. Attaches the method groups below with `Object.assign(KanbanApp.prototype, ...)` |
+| `public/board.js` | `boardMethods`: columns, board rendering, cards, pills, drag and drop |
+| `public/card-modal.js` | `cardModalMethods`: opening, refreshing and closing the card modal, property fields |
+| `public/property-editor.js` | `propertyEditorMethods`: property editor, options, `applyOptionChanges`, `convertPropertyType`, `saveProperty`, add and delete property |
+| `public/import-export.js` | `importExportMethods`: validate, normalize and coerce imports, export, legacy download, file drop; `LEGACY_KEYS` |
+| `public/utils.js` | Plain helpers (dates, colours, `deepEqual`, `downloadJSON`, IDs) and `utilMethods` exposing them on the app |
 | `public/store.js` | ES module; the only code that talks to Firestore (Firebase JS SDK 13.4.0 from gstatic): board IDs, subscriptions, writes |
 | `public/firebase-config.js` | Public Firebase web config (not secret) |
 | `public/icons.js` | Lucide icon path data and `icon(name, size)`. Elements with `data-icon="name"` get their icon on page load |
