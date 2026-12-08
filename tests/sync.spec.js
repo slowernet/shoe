@@ -41,7 +41,7 @@ test('drag appears in the other window with typed value', async ({ page }) => {
     await openBoard(other, id)
     const drag = async (cardId, toColumn) => {
         await dragCard(page, cardId, toColumn)
-        await expect(other.locator(`.cards-list[data-column-key="${toColumn}"] .card[data-record-id="${cardId}"]`)).toBeVisible({ timeout: 2000 })
+        await expect(other.locator(`.cards-list[data-column-key="${toColumn}"] .card[data-record-id="${cardId}"]`)).toBeVisible()
     }
 
     await setGroup(page, 'p_external')
@@ -73,18 +73,26 @@ test('option rename updates cards everywhere', async ({ page }) => {
     expect((await readCards(page, id)).filter(c => c.values.p_status === 'Done').length).toBe(4)
 })
 
-test('view settings are per person', async ({ page }) => {
+test('view settings are per person and survive a reload', async ({ page }) => {
     const id = await createSampleBoard(page)
     await openBoard(page, id)
     await openBoard(other, id)
     await setGroup(other, 'p_horizon')
-    await setGroup(page, 'p_theme')
+    await setGroup(page, 'p_status')
+    const r05 = p => p.locator('.card[data-record-id="r05"]')
+    await expect(r05(page)).toContainText('Activation')
     await page.evaluate(() => window.app.openSettingsPanel())
     await page.locator('.property-item', { hasText: 'Theme' }).locator('.property-item-toggle').uncheck()
-    expect(await page.evaluate(() => window.app.getProperty('p_theme').visible)).toBe(false)
-    await other.waitForTimeout(1000)
-    expect(await other.locator('#groupBySelect').inputValue()).toBe('p_horizon')
-    expect(await other.evaluate(() => window.app.getProperty('p_theme').visible)).toBe(true)
+    await expect(r05(page)).not.toContainText('Activation')
+
+    await page.reload()
+    await expect(page.locator('#app')).toBeVisible()
+    await expect(page.locator('#groupBySelect')).toHaveValue('p_status')
+    await expect(r05(page)).toBeVisible()
+    await expect(r05(page)).not.toContainText('Activation')
+
+    await expect(other.locator('#groupBySelect')).toHaveValue('p_horizon')
+    await expect(r05(other)).toContainText('Activation')
     const board = await readBoard(page, id)
     expect(Object.values(board.properties).some(p => 'visible' in p)).toBe(false)
 })
@@ -106,8 +114,7 @@ test('write error banner', async ({ page }) => {
     const result = await page.evaluate(() => window.app.write(() => Promise.reject(new Error('boom'))).then(() => 'resolved', e => e.message))
     expect(result).toBe('boom')
     await expect(page.getByText("Couldn't save your last change: boom")).toBeVisible()
-    await page.waitForTimeout(6000)
-    await expect(page.getByText("Couldn't save your last change: boom")).toBeHidden()
+    await expect(page.getByText("Couldn't save your last change: boom")).toBeHidden({ timeout: 8000 })
 })
 
 test('column New card keeps the column value', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import { createTestBoard, readBoard, readCards, cleanupBoards } from './helpers.js'
 import { sample, openBoard, importJSON } from './board-helpers.js'
 
@@ -76,4 +77,57 @@ test('missing description and position default', async ({ page }) => {
     await importJSON(page, { schema: [title], records: [{ id: 'bare', title: 'Bare', values: {} }] })
     await expect.poll(async () => (await readCards(page, id)).length).toBe(1)
     expect((await readCards(page, id))[0]).toEqual({ id: 'bare', title: 'Bare', description: '', position: 0, values: {} })
+})
+
+test('importing onto a board with cards replaces them', async ({ page }) => {
+    const id = await createTestBoard(page, { cards: [{ id: 'old-card', title: 'Old', description: '', position: 0, values: {} }] })
+    await openBoard(page, id)
+    await expect.poll(async () => page.evaluate(() => window.app.records.map(r => r.id))).toContain('old-card')
+    await importJSON(page, sample())
+    await expect.poll(async () => (await readCards(page, id)).length).toBe(32)
+    expect((await readCards(page, id)).some(c => c.id === 'old-card')).toBe(false)
+})
+
+const importFile = data => ({ name: 'board.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) })
+const oneCard = { schema: [title], records: [{ id: 'imported', title: 'Imported', description: '', position: 0, values: {} }] }
+
+test('importing through the file input and Import without backup', async ({ page }) => {
+    const id = await createTestBoard(page)
+    await openBoard(page, id)
+    await page.locator('#fileInput').setInputFiles(importFile(oneCard))
+    await expect(page.locator('#importDrawer')).toBeVisible()
+    await page.locator('#importConfirmBtn').click()
+    await expect(page.locator('#importDrawer')).toBeHidden()
+    await expect.poll(async () => (await readCards(page, id)).map(c => c.id)).toEqual(['imported'])
+})
+
+test('Download current & import saves a backup, then imports', async ({ page }) => {
+    const id = await createTestBoard(page, { cards: [{ id: 'before', title: 'Before', description: '', position: 0, values: {} }] })
+    await openBoard(page, id)
+    await page.locator('#fileInput').setInputFiles(importFile(oneCard))
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#importBackupBtn').click()])
+    expect(download.suggestedFilename()).toMatch(/^kanban-backup-.*\.json$/)
+    const backup = JSON.parse(readFileSync(await download.path(), 'utf8'))
+    expect(backup.records.map(r => r.id)).toEqual(['before'])
+    await expect.poll(async () => (await readCards(page, id)).map(c => c.id)).toEqual(['imported'])
+})
+
+test('import adds missing options, coerces typed values and applies grouping', async ({ page }) => {
+    const id = await createTestBoard(page)
+    await openBoard(page, id)
+    const data = {
+        schema: [
+            title,
+            { id: 'p_stage', name: 'Stage', type: 'select', order: 1, options: ['A'] },
+            { id: 'p_done', name: 'Done', type: 'checkbox', order: 2 },
+            { id: 'p_count', name: 'Count', type: 'number', order: 3 }
+        ],
+        records: [{ id: 'typed', title: 'Typed', description: '', position: 0, values: { p_stage: 'B', p_done: 'true', p_count: '3' } }],
+        viewState: { groupBy: 'p_stage' }
+    }
+    await importJSON(page, data)
+    await expect.poll(async () => (await readCards(page, id)).length).toBe(1)
+    expect((await readBoard(page, id)).properties.p_stage.options).toEqual(['A', 'B'])
+    expect((await readCards(page, id))[0].values).toEqual({ p_stage: 'B', p_done: true, p_count: 3 })
+    await expect(page.locator('#groupBySelect')).toHaveValue('p_stage')
 })
