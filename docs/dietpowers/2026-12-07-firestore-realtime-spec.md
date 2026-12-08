@@ -30,7 +30,7 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
     - Missing board: `Board not found`
     - Start screen buttons: `New board`, `Download old board`
     - Menu item: `Copy link`; the existing `Delete database...` item becomes `Delete board...`
-- Code follows `CLAUDE.md`: no semicolons, `el()`/`qs()` helpers, user text never in `innerHTML`, 4-space indentation in JS and CSS.
+- Code follows `CLAUDE.md`: no semicolons, `el()`/`qs()` helpers, user text never in `innerHTML`, 4-space indentation in JS and CSS. One exception: the SDK-failure timer and the module script's `onerror` handler in `index.html` run outside `DOMContentLoaded`, because `DOMContentLoaded` waits for the module graph (see Errors).
 
 ## Design
 
@@ -62,7 +62,8 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
     }
     ```
     `visible` is not stored on the board.
-- `toStoredProperty(property)` in `app.js` converts an in-memory schema entry to the stored object: copies `name`, `type`, `order`; `options` (default `[]`), `optionColors` (default `{}`), `columnOrder` (default `[]`); `isTitle: true` only for the title property; drops `id`, `visible` and any other key. Every board write of a property goes through it, so no `undefined` value reaches Firestore.
+- `toStoredProperty(property, index)` in `app.js` converts an in-memory schema entry to the stored object: `name` (default `''`), `type` (default `'text'`), `order` (default `index`); `options` (default `[]`), `optionColors` (default `{}`), `columnOrder` (default `[]`); `isTitle: true` only for the title property; drops `id`, `visible` and any other key. Every board write of a property goes through it, so no `undefined` value reaches Firestore.
+- `toStoredCard(record)` in `app.js` converts an in-memory record to the stored card: `title` (default `''`), `description` (default `''`), `position` (default `0`), `values` (default `{}`, with `undefined` entries dropped); drops `id`. Every `setCard`, including import, goes through it.
 - `boards/{boardId}/cards/{cardId}`: `{ title, description, position, values: { [propertyId]: value } }`. Value types as today: `null` for empty, boolean (checkbox), number, string (text, date `YYYY-MM-DD`, select), array of strings (multi-select).
 - In memory, `app.js` keeps `schema` as today's array (built from `properties`, sorted by `order`, with `visible` filled from per-person settings) and `records` as today's array (built from card documents, `id` = document ID).
 - Per-person settings in `kanban_view_<boardId>`: `{ groupBy: propertyId | null, hidden: [propertyId] }`. Default `{ groupBy: null, hidden: [] }`, so new properties start visible.
@@ -88,7 +89,7 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
     - `onError(error)` when either listener fails.
 - `updateBoard(boardId, fields)`: `updateDoc` with dot paths, e.g. `{ 'properties.p_x.name': 'Stage' }`; removal uses `deleteField()`.
 - `setCard(boardId, card)`, `updateCard(boardId, cardId, fields)` (dot paths, e.g. `{ 'values.p_status': 'Shipped' }`), `deleteCard(boardId, cardId)`.
-- `commitBatch(boardId, ops)`: `ops` is a list of `{ kind: 'setBoard' | 'updateBoard' | 'setCard' | 'updateCard' | 'deleteCard', cardId?, data? }`, committed in chunks of at most 500. `setBoard` writes the full board document `{ version: 1, createdAt: serverTimestamp(), properties }` with `batch.set` and no merge, replacing any existing properties.
+- `commitBatch(boardId, ops)`: `ops` is a list of `{ kind: 'setBoard' | 'updateBoard' | 'setCard' | 'updateCard' | 'deleteCard', cardId?, data? }`, committed in chunks of at most 500. Chunks are not atomic as a whole: if a chunk fails, earlier chunks stay applied and `commitBatch` rejects with the error. `setBoard` writes the full board document `{ version: 1, createdAt: serverTimestamp(), properties }` with `batch.set` and no merge, replacing any existing properties.
 - All write functions return the Firestore promise; `app.js` catches rejections (see Errors).
 
 ### How existing actions map to writes
@@ -106,7 +107,7 @@ Move board storage from the browser's localStorage to Google Cloud Firestore so 
 | Delete property | `commitBatch`: `updateBoard` `properties.<id>` = `deleteField()`, plus `updateCard` `values.<id>` = `deleteField()` for cards that have a value |
 | Delete all cards | `commitBatch` of `deleteCard` |
 | Delete board | `commitBatch` of `deleteCard` for all cards, then delete `boards/<id>`, then `location.assign('/')` |
-| Import JSON | after `validateImportData` (extended: record `id`s and property `id`s must be strings matching `^[A-Za-z0-9_-]+$` and unique within the file; otherwise the existing error alert shows and nothing is written), `normalizeImportedData` and `coerceTypedValues`: `commitBatch` with `setBoard` (properties from the file's schema), `deleteCard` for existing cards, `setCard` for imported cards. The file's `viewState.groupBy` goes into this person's `kanban_view_<boardId>` |
+| Import JSON | after `validateImportData` (extended: record `id`s and property `id`s must be strings matching `^[A-Za-z0-9_-]+$`, not matching `^__.*__$` (reserved by Firestore), and unique within the file; otherwise the existing error alert shows and nothing is written), `normalizeImportedData` and `coerceTypedValues`: `commitBatch` with `setBoard` (properties from the file's schema), `deleteCard` for existing cards, `setCard` for imported cards. The file's `viewState.groupBy` goes into this person's `kanban_view_<boardId>` |
 | Export JSON | unchanged; built from memory in today's format |
 | Toggle property visibility, Hide all, Show all, Group by | per-person localStorage only; no Firestore write |
 | Theme | `kanban_theme` only, unchanged |
@@ -116,21 +117,21 @@ Multi-select values are written as the whole array for that field, so the last w
 ### Rendering remote changes
 
 - Each `onBoard`/`onCards` call rebuilds `schema`/`records`, refreshes the group-by dropdown, and calls `renderBoard()`.
-- Card modal open: fields are updated in place from the new record (title input, description textarea, each property field's value or selected buttons); the field that has focus is skipped and keeps the user's text. The property container is rebuilt only when the set or order of properties changed and no property field has focus. If the open card no longer exists, the modal closes.
+- Card modal open: fields are updated in place from the new record (title input, description textarea, each property field's value or selected buttons). A property's field is rebuilt when that property's stored definition (`name`, `type`, `options`, `optionColors`) changed. The property container is rebuilt when the set or order of properties changed. Only a focused text-entry element (title input, description textarea, text, number or date property input) is skipped, keeping the user's text; select buttons and checkboxes are always refreshed, focused or not. A field or container update skipped for focus runs when that element loses focus. If the open card no longer exists, the modal closes.
 - Card modal event handlers (select buttons, inputs) read the card with `this.getRecord(id)` when the event fires, never a record captured when the field was built.
-- Property editor open: the editor keeps a copy of the property as it was when opened. If a board snapshot shows the property deleted, the editor closes with `alert('Someone else deleted "<name>".')`. If any stored field of the property differs from that copy, the editor closes with `alert('Someone else changed "<name>". Reopen it to see their changes.')`. Unsaved draft edits are discarded in both cases.
+- Property editor open: the editor keeps a copy of the property as it was when opened. If a board snapshot shows the property deleted, the editor closes with `alert('Someone else deleted "<name>".')`. If the property's `name`, `type`, `options` or `optionColors` differ from that copy by deep comparison (arrays by order and value, maps by key and value, ignoring key order; `columnOrder` is ignored), the editor closes with `alert('Someone else changed "<name>". Reopen it to see their changes.')`. Unsaved draft edits are discarded in both cases. On Save, `columnOrder` comes from the current property (after `applyOptionChanges` maps it), never from the copy.
 - A drag in progress is not interrupted: while a Sortable drag is active, renders are deferred until it ends, then one render runs.
 
 ### Start screen
 
-- Shows `New board`. Clicking it calls `createBoard({ [titleId]: title property }, [])` and then `location.assign('/b/' + id)`.
+- Shows `New board`, disabled while `navigator.onLine` is false. Clicking it calls `createBoard({ [titleId]: title property }, [])` and then `location.assign('/b/' + id)`.
 - If legacy `kanban_schema` or `kanban_records` exist in localStorage, also shows `Download old board`, which downloads them as JSON in the current export format (`version`, `schema`, `records`, `viewState`, `exportedAt`). Legacy keys are never deleted.
 
 ### Online only
 
 - `app.js` listens for the `window` `offline` and `online` events.
-- The app treats the connection as offline after an `offline` event, or when a snapshot arrives with `metadata.fromCache === true` after the first snapshot from the server.
-- It treats the connection as online again when a snapshot arrives with `metadata.fromCache === false` (with `includeMetadataChanges`, Firestore sends one when the connection returns even if no data changed). The `online` event alone does not clear the banner.
+- The app treats the connection as offline after an `offline` event, or when any snapshot arrives with `metadata.fromCache === true` (including before the first server snapshot, so a cache-only load shows the banner).
+- It treats the connection as online again when a snapshot arrives with `metadata.fromCache === false`, or on the `online` event unless the latest snapshot from either listener had `metadata.fromCache === true`. (A short drop can fire `offline` and `online` without Firestore ever reporting `fromCache: true`; then no `fromCache: false` snapshot follows.)
 - Offline: banner `Offline, editing paused`; `body.offline` class sets `pointer-events: none` on the board and toolbar actions, and disables inputs, textareas, selects and buttons inside open modals except close buttons.
 - No writes while offline: every `app.js` function that calls a `store.js` write returns early while offline. This covers keyboard activation and the body-level JSON drop handler (`setupDragAndDrop`), which the CSS does not.
 - Loading: `Loading board...` shows until the first snapshot with `metadata.fromCache === false` has arrived for both the board and the cards. While loading and offline, the offline banner shows too.
@@ -139,8 +140,8 @@ Multi-select values are written as the whole array for that field, so the last w
 
 - Listener error: banner `Can't reach the board: <message>. Reload to try again.`, editing paused as when offline. The app does not resubscribe on its own.
 - Write rejected: `console.error(error)` and banner `Couldn't save your last change: <message>`. Firestore's next snapshot restores the server state; the banner hides after 5 seconds.
-- Firebase SDK import fails (CDN unreachable): the `<script type="module" src="/app.js">` element's `onerror` handler (fires when any module in the graph fails to load) shows `Couldn't load the app. Check your connection and reload.` A classic inline script also starts a 10-second timer as soon as it runs (not on `DOMContentLoaded`) and shows the same message if `window.app` is still unset, for a CDN that hangs instead of failing.
-- `createBoard` fails: `alert('Couldn't create the board: <message>')`, stay on the start screen.
+- Firebase SDK import fails (CDN unreachable): the `<script type="module" src="/app.js">` element's `onerror` handler (fires when any module in the graph fails to load) shows `Couldn't load the app. Check your connection and reload.` A classic inline script also starts a 10-second timer as soon as it runs (not on `DOMContentLoaded`) and shows the same message if `window.app` is still unset, for a CDN that hangs instead of failing. If the app loads after the message appeared, the message is removed.
+- `createBoard` fails: `alert('Couldn't create the board: <message>')`, stay on the start screen. If it has not settled after 10 seconds (Firestore holds offline writes without settling), `alert('Couldn't create the board: no connection.')`, stay on the start screen, and ignore a later settlement.
 
 ### Security rules (`firestore.rules`)
 
@@ -173,7 +174,7 @@ No `list` rule on `boards`, so board IDs cannot be discovered. Anyone who has a 
 | Board document | exists / missing | Missing as confirmed by the server: `Board not found` with `New board`. Missing only in the cache: keep `Loading board...` and the offline banner |
 | Card document fields | as Data model | Unknown property IDs in `values` are ignored when rendering; missing `title` renders as empty (`?? ''`) |
 | `kanban_view_<boardId>` | JSON `{ groupBy, hidden }` | Unparseable or missing: defaults; a `groupBy` naming a property that no longer exists falls back to `null` in memory only, checked only after the first board snapshot, and never written back |
-| Imported JSON | today's export format, with unique string IDs matching `^[A-Za-z0-9_-]+$` | Error alert as today; nothing is written |
+| Imported JSON | today's export format, with unique string IDs matching `^[A-Za-z0-9_-]+$` and not `^__.*__$` | Invalid file: error alert as today; nothing is written. A write chunk fails partway: banner `Import stopped partway: <message>. Import the file again to finish.`; re-importing replaces the board and completes it |
 | Firestore listener | snapshots | Error banner with `Reload to try again.`; editing paused until reload |
 | Firestore write | promise | Rejection: error banner; server state restored by next snapshot |
 | Network | online / offline | Offline banner; editing paused; resumes automatically |
@@ -198,6 +199,10 @@ Each is checked by a Playwright test against the emulators unless noted.
 13. With requests to the Firestore emulator blocked in context A (Playwright `page.route` aborting port 8080), opening an existing board's link shows `Loading board...` and never `Board not found` within 15 seconds.
 14. Importing a JSON file with two records sharing an `id`, or a property `id` containing `.`, shows the error alert and leaves the board's documents unchanged.
 15. With context A offline, dropping `samples/roadmap.json` on the page writes nothing: after `setOffline(false)` the board's documents are unchanged.
+16. In context A, dispatching `offline` then `online` window events within 1 second, with Firestore still connected, leaves no offline banner after the `online` event.
+17. With the card modal open in context B, context A renames a Status option; B's Status buttons show the new name without B closing the modal.
+18. With the Status editor open in context B, context A adds an unrelated property; B's editor stays open.
+19. Importing a JSON file whose records lack `description` and `position` succeeds, and the card documents hold `description: ''` and `position: 0`.
 
 ## Assumptions
 
