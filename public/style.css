@@ -1343,20 +1343,20 @@ body.drag-active::before {
 /* Responsive */
 @media (max-width: 768px) {
     .toolbar {
-        flex-wrap: wrap
+        flex-wrap: wrap;
     }
 
     .toolbar-right {
-        order: 3
-        width: 100%
+        order: 3;
+        width: 100%;
     }
 
     .drawer-right {
-        width: 100%
+        width: 100%;
     }
 
     .column {
-        width: 280px
+        width: 280px;
     }
 }
 

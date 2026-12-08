@@ -130,6 +130,7 @@ test('Cancel buttons stay usable while offline', async ({ page }) => {
     await openMenuItem(page, 'Add a property...')
     await expect(page.locator('#propertyNameDrawer')).toBeVisible()
     await page.evaluate(() => window.app.setOnline(false))
+    await expect(page.locator('#confirmPropertyNameBtn')).toBeDisabled()
     await expect(page.locator('#cancelPropertyNameBtn')).toBeEnabled()
     await expect(page.locator('#importCancelBtn')).toBeEnabled()
     await page.evaluate(() => window.app.setOnline(true))
