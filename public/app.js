@@ -366,6 +366,7 @@ class KanbanApp {
         
         const closeHandler = () => {
             if (modalId === '#propertyEditorModal') this.propertyEditorBase = null
+            if (modalId === '#cardModal') this.currentCardId = null
             modal.classList.add('hidden')
             if (typeof MicroModal !== 'undefined') {
                 MicroModal.close(modalId.substring(1))
