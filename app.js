@@ -66,6 +66,8 @@ class KanbanApp {
         this.boardReceived = true
         this.updateGroupByDropdown()
         this.render()
+        this.checkPropertyEditor()
+        this.refreshOpenCard()
     }
 
     applyRemoteCards(cards) {
@@ -81,9 +83,40 @@ class KanbanApp {
         if (pending && this.getRecord(pending)) {
             this.pendingOpenCardId = null
             this.openCardModal(pending)
-        } else if (this.currentCardId && !qs('#cardModal').classList.contains('hidden')) {
-            this.refreshCardModal()
+        } else {
+            this.refreshOpenCard()
         }
+    }
+
+    refreshOpenCard() {
+        if (this.currentCardId && !qs('#cardModal').classList.contains('hidden')) this.updateCardModal(this.getRecord(this.currentCardId))
+    }
+
+    checkPropertyEditor() {
+        const base = this.propertyEditorBase
+        if (!base) return
+        const current = this.getProperty(base.id)
+        if (!current) {
+            this.closePropertyEditor()
+            return alert(`Someone else deleted "${base.name}".`)
+        }
+        if (['name', 'type', 'options', 'optionColors'].some(key => !this.deepEqual(base[key] ?? null, current[key] ?? null))) {
+            this.closePropertyEditor()
+            alert(`Someone else changed "${base.name}". Reopen it to see their changes.`)
+        }
+    }
+
+    closePropertyEditor() {
+        this.propertyEditorBase = null
+        qs('#propertyEditorModal').classList.add('hidden')
+    }
+
+    deepEqual(a, b) {
+        if (a === b) return true
+        if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+        if (Array.isArray(a) !== Array.isArray(b)) return false
+        const keys = Object.keys(a)
+        return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && this.deepEqual(a[key], b[key]))
     }
 
     applyStatus({ source, fromCache }) {
@@ -527,26 +560,67 @@ class KanbanApp {
     // ===== Helper Methods =====
     saveCardAndRender() {
         this.showSavedIndicator()
-        this.render()
-        // Refresh modal if it's open
-        if (this.currentCardId) {
-            this.refreshCardModal()
-        }
     }
 
-    refreshCardModal() {
-        if (!this.currentCardId) return
-        const record = this.getRecord(this.currentCardId)
-        if (!record) return
+    updateCardModal(record) {
+        if (!record) return this.closeCardModal()
+        this.setTextValue(qs('#cardTitle'), record.title ?? '')
+        this.setTextValue(qs('#cardDescription'), record.description ?? '')
 
         const container = qs('#cardPropertiesContainer')
-        container.innerHTML = ''
-
-        this.schema.forEach(property => {
-            if (property.isTitle) return
-            const fieldEl = this.createPropertyFieldElement(record, property)
-            container.appendChild(fieldEl)
+        const properties = this.schema.filter(p => !p.isTitle)
+        if (properties.map(p => p.id).join('|') !== container.dataset.propertyIds) {
+            const focused = this.focusedTextEntry(container)
+            return focused ? this.updateOnBlur(focused) : this.buildCardProperties(record)
+        }
+        properties.forEach(property => {
+            const fieldEl = [...container.children].find(el => el.dataset.propertyId === property.id)
+            const focused = this.focusedTextEntry(fieldEl)
+            if (focused) return this.updateOnBlur(focused)
+            const input = fieldEl.querySelector('.property-field-input')
+            const sameDefinition = fieldEl.dataset.definition === this.definitionKey(property)
+            if (sameDefinition && input) return this.setTextValue(input, record.values[property.id] ?? '')
+            fieldEl.replaceWith(this.createPropertyFieldElement(record, property))
         })
+    }
+
+    buildCardProperties(record) {
+        const container = qs('#cardPropertiesContainer')
+        const properties = this.schema.filter(p => !p.isTitle)
+        container.replaceChildren(...properties.map(property => this.createPropertyFieldElement(record, property)))
+        container.dataset.propertyIds = properties.map(p => p.id).join('|')
+    }
+
+    definitionKey({ name, type, options, optionColors }) {
+        return JSON.stringify([name, type, options ?? [], Object.entries(optionColors ?? {}).sort()])
+    }
+
+    isTextEntry(el) {
+        return el?.tagName === 'TEXTAREA' || (el?.tagName === 'INPUT' && ['text', 'number', 'date'].includes(el.type))
+    }
+
+    focusedTextEntry(scope) {
+        const active = document.activeElement
+        return scope?.contains(active) && this.isTextEntry(active) ? active : null
+    }
+
+    setTextValue(el, value) {
+        if (el === document.activeElement) return this.updateOnBlur(el)
+        el.value = value
+    }
+
+    updateOnBlur(el) {
+        if (el.dataset.updateOnBlur) return
+        el.dataset.updateOnBlur = 'true'
+        el.addEventListener('blur', () => {
+            delete el.dataset.updateOnBlur
+            this.refreshOpenCard()
+        }, { once: true })
+    }
+
+    closeCardModal() {
+        qs('#cardModal').classList.add('hidden')
+        this.currentCardId = null
     }
 
     saveAndRender() {
@@ -561,6 +635,7 @@ class KanbanApp {
         const overlay = modal.querySelector('.modal-overlay')
         
         const closeHandler = () => {
+            if (modalId === '#propertyEditorModal') this.propertyEditorBase = null
             modal.classList.add('hidden')
             if (typeof MicroModal !== 'undefined') {
                 MicroModal.close(modalId.substring(1))
@@ -623,7 +698,7 @@ class KanbanApp {
             
             btn.onclick = (e) => {
                 e.preventDefault()
-                const currentValue = record.values[property.id]
+                const currentValue = this.getRecord(record.id)?.values[property.id]
                 const values = isMulti ? (Array.isArray(currentValue) ? currentValue : []) : null
                 const isSelected = isMulti ? (values && values.includes(option)) : currentValue === option
                 
@@ -764,7 +839,22 @@ class KanbanApp {
 
     // ===== UI Rendering =====
     render() {
+        if (this.dragActive) {
+            this.renderPending = true
+            return
+        }
         this.renderBoard()
+    }
+
+    startDrag() {
+        this.dragActive = true
+    }
+
+    endDrag() {
+        this.dragActive = false
+        if (!this.renderPending) return
+        this.renderPending = false
+        this.render()
     }
 
     renderBoard() {
@@ -931,14 +1021,7 @@ class KanbanApp {
         const descriptionInput = qs('#cardDescription')
         descriptionInput.value = record.description || ''
 
-        const container = qs('#cardPropertiesContainer')
-        container.innerHTML = ''
-
-        this.schema.forEach(property => {
-            if (property.isTitle) return
-            const fieldEl = this.createPropertyFieldElement(record, property)
-            container.appendChild(fieldEl)
-        })
+        this.buildCardProperties(record)
 
         const modal = qs('#cardModal')
         modal.classList.remove('hidden')
@@ -947,6 +1030,8 @@ class KanbanApp {
     createPropertyFieldElement(record, property) {
         const field = document.createElement('div')
         field.className = 'property-field'
+        field.dataset.propertyId = property.id
+        field.dataset.definition = this.definitionKey(property)
 
         const header = document.createElement('div')
         header.className = 'property-field-header'
@@ -954,7 +1039,7 @@ class KanbanApp {
         const label = document.createElement('label')
         label.className = 'property-field-label'
         label.textContent = property.name
-        label.onclick = () => this.openPropertyEditorModal(record, property)
+        label.onclick = () => this.openPropertyEditorModal(record, this.getProperty(property.id) ?? property)
 
         header.appendChild(label)
         field.appendChild(header)
@@ -989,6 +1074,7 @@ class KanbanApp {
 
     openPropertyEditorModal(record, property) {
         this.currentPropertyId = property.id
+        this.propertyEditorBase = structuredClone(property)
 
         const title = qs('#propertyEditorTitle')
         title.textContent = `Edit "${property.name}"`
@@ -1251,8 +1337,7 @@ class KanbanApp {
             
             if (confirm(`Delete "${record.title || 'Untitled'}"?`)) {
                 this.deleteRecord(this.currentCardId)
-                qs('#cardModal').classList.add('hidden')
-                this.currentCardId = null
+                this.closeCardModal()
             }
         }
 
@@ -1294,8 +1379,8 @@ class KanbanApp {
 
             const name = qs('#propertyNameInput').value
             const type = qs('#propertyTypeSelect').value
+            this.closePropertyEditor()
             this.saveProperty(this.currentPropertyId, name, type, this.optionDraft)
-            this.closeModal('#propertyEditorModal')
             
             this.updateGroupByDropdown()
             
@@ -1319,6 +1404,7 @@ class KanbanApp {
             const property = this.getProperty(this.currentPropertyId)
             if (!property) return
 
+            this.closePropertyEditor()
             this.addProperty(
                 property.name + ' (copy)',
                 property.type,
@@ -1343,8 +1429,8 @@ class KanbanApp {
             }
 
             if (confirm(`Delete property "${property.name}"?`)) {
+                this.closePropertyEditor()
                 this.deleteProperty(this.currentPropertyId)
-                qs('#propertyEditorModal').classList.add('hidden')
             }
         }
 
@@ -1513,7 +1599,9 @@ class KanbanApp {
                 animation: 150,
                 ghostClass: 'sortable-ghost',
                 handle: '.column-header',
+                onStart: () => this.startDrag(),
                 onEnd: (evt) => {
+                    this.endDrag()
                     if (!this.viewState.groupBy) return
                     const property = this.getProperty(this.viewState.groupBy)
                     if (!property) return
@@ -1535,13 +1623,15 @@ class KanbanApp {
                 animation: 150,
                 ghostClass: 'sortable-ghost',
                 handle: '.card-drag-handle',
+                onStart: () => this.startDrag(),
                 onEnd: (evt) => {
+                    this.dragActive = false
                     const recordId = evt.item.dataset.recordId
                     const sourceColumn = evt.from.dataset.columnKey
                     const destColumn = evt.to.dataset.columnKey
 
                     const record = this.getRecord(recordId)
-                    if (!record) return
+                    if (!record) return this.endDrag()
 
                     const updates = new Map()
                     const groupProperty = this.getProperty(this.viewState.groupBy)
@@ -1555,6 +1645,7 @@ class KanbanApp {
                     })
                     const ops = [...updates].map(([cardId, data]) => ({ kind: 'updateCard', cardId, data }))
                     if (ops.length) this.write(() => store.commitBatch(this.boardId, ops))
+                    this.endDrag()
                 }
             })
         })

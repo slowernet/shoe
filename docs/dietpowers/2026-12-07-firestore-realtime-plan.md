@@ -228,7 +228,12 @@ Departure: board-level test helpers (`createSampleBoard`, `openBoard`, `setGroup
     - `missing description and position default` (criterion 19): import a file whose records lack both; card documents hold `description: ''`, `position: 0`. Fails if `toStoredCard` defaults are missing.
 - Command: `npm --prefix tests test -- sync.spec.js import.spec.js`
 
-### - [ ] Task 5: Rendering remote changes in open modals and during drags
+### - [x] Task 5: Rendering remote changes in open modals and during drags
+
+Departure: when a property's definition is unchanged, `updateCardModal` sets text, number and date inputs in place but rebuilds select and checkbox fields (`replaceWith`); the spec allows those to refresh while focused, and rebuilding keeps button styling in one place.
+Departure: `saveCardAndRender` now only shows the saved indicator; the board and modal re-render from the snapshot (latency compensation makes it immediate).
+Departure: tests `stale button click uses current record`, `option rename refreshes open modal`, `own save shows no alert` and `editor stays open on unrelated change` passed before implementation, because the old code rebuilt the whole modal on every snapshot and had no editor check; they stay as guards for the in-place design.
+Departure: a field label opens the editor with `getProperty(id)` at click time, so the editor's base copy is the current property.
 
 **Files:** modify `app.js`; create `tests/realtime.spec.js`.
 
