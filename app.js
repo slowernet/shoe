@@ -12,6 +12,8 @@ class KanbanApp {
         this.hidden = []
         this.latestFromCache = {}
         this.serverSeen = {}
+        this.online = true
+        this.listenerFailed = false
         this.currentCardId = null
         this.currentPropertyId = null
         this.theme = 'light'
@@ -49,6 +51,10 @@ class KanbanApp {
     startBoard() {
         this.showScreen('loading')
         this.loadViewSettings()
+        window.addEventListener('offline', () => this.setOnline(false))
+        window.addEventListener('online', () => {
+            if (!Object.values(this.latestFromCache).some(Boolean)) this.setOnline(true)
+        })
         this.unsubscribe = store.subscribe(this.boardId, {
             onBoard: p => this.applyRemoteBoard(p),
             onCards: c => this.applyRemoteCards(c),
@@ -122,6 +128,7 @@ class KanbanApp {
     applyStatus({ source, fromCache }) {
         this.latestFromCache[source] = fromCache
         this.serverSeen[source] ||= !fromCache
+        this.setOnline(!fromCache)
         if (!this.boardShown && this.boardReceived && this.serverSeen.board && this.serverSeen.cards) {
             this.boardShown = true
             this.showScreen('board')
@@ -130,7 +137,41 @@ class KanbanApp {
 
     handleListenerError(error) {
         console.error(error)
-        this.showBanner(`Can't reach the board: ${error.message}. Reload to try again.`)
+        this.listenerFailed = true
+        this.showBanner(`Can't reach the board: ${error.message}. Reload to try again.`, 0, 'listener')
+        this.refreshAvailability()
+    }
+
+    setOnline(value) {
+        if (this.online === value) return
+        this.online = value
+        this.refreshAvailability()
+    }
+
+    canWrite() {
+        return this.online && !this.listenerFailed
+    }
+
+    refreshAvailability() {
+        const blocked = !this.canWrite()
+        document.body.classList.toggle('offline', blocked)
+        qsa('.modal input, .modal textarea, .modal select, .modal button').forEach(control => {
+            if (control.matches('.close-btn, [data-micromodal-close]')) return
+            if (blocked && !control.disabled) {
+                control.disabled = true
+                control.dataset.offlineDisabled = 'true'
+            } else if (!blocked && control.dataset.offlineDisabled) {
+                control.disabled = false
+                delete control.dataset.offlineDisabled
+            }
+        })
+        this.refreshBanner()
+    }
+
+    refreshBanner() {
+        if (this.listenerFailed || this.bannerTimer) return
+        if (!this.online) return this.showBanner('Offline, editing paused', 0, 'offline')
+        if (this.bannerKind === 'offline') this.hideBanner()
     }
 
     viewSettingsKey() {
@@ -153,6 +194,7 @@ class KanbanApp {
     }
 
     write(fn) {
+        if (!this.canWrite()) return
         const promise = fn()
         promise.catch(e => this.handleWriteError(e))
         return promise
@@ -163,12 +205,23 @@ class KanbanApp {
         this.showBanner(`Couldn't save your last change: ${error.message}`, 5000)
     }
 
-    showBanner(text, hideAfter = 0) {
+    showBanner(text, hideAfter = 0, kind = 'message') {
         const banner = qs('#banner')
         banner.textContent = text
         banner.classList.remove('hidden')
+        this.bannerKind = kind
         clearTimeout(this.bannerTimer)
-        if (hideAfter) this.bannerTimer = setTimeout(() => banner.classList.add('hidden'), hideAfter)
+        this.bannerTimer = null
+        if (hideAfter) this.bannerTimer = setTimeout(() => {
+            this.bannerTimer = null
+            this.hideBanner()
+            this.refreshBanner()
+        }, hideAfter)
+    }
+
+    hideBanner() {
+        qs('#banner').classList.add('hidden')
+        this.bannerKind = null
     }
 
     toStoredCard(record) {
@@ -1281,7 +1334,7 @@ class KanbanApp {
 
         qs('#fileInput').onchange = (e) => {
             const file = e.target.files[0]
-            if (file) this.showImportConfirmation(file)
+            if (file && this.canWrite()) this.showImportConfirmation(file)
             e.target.value = ''
         }
 
@@ -1576,7 +1629,7 @@ class KanbanApp {
             body.classList.remove('drag-active')
             
             const files = e.dataTransfer.files
-            if (files.length === 0) return
+            if (files.length === 0 || !this.canWrite()) return
 
             const file = files[0]
             

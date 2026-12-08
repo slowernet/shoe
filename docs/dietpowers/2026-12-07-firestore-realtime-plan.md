@@ -262,7 +262,12 @@ Departure: a field label opens the editor with `getProperty(id)` at click time, 
 - `remote change during drag waits`: B starts a drag (mouse down and move on a card handle, no mouse up); A edits another card's title; B's board DOM is unchanged until mouse up, then shows A's change. Fails if renders are not deferred.
 - Command: `npm --prefix tests test -- realtime.spec.js`
 
-### - [ ] Task 6: Online only: offline detection, banners, write guards
+### - [x] Task 6: Online only: offline detection, banners, write guards
+
+Departure: added test `open modal controls disabled while offline` for the modal-disabling behavior, which the listed tests did not cover.
+Departure: `showBanner(text, hideAfter, kind)` records the banner kind; when a timed write-error or import banner hides, the offline or listener-error banner comes back if that state still holds.
+Departure: `body.offline` also dims the board and toolbar actions (`opacity: 0.6`) besides `pointer-events: none`.
+Departure: the board page's `online`/`offline` listeners are registered in `startBoard`; the start screen keeps its own listeners for the New board button.
 
 **Files:** modify `app.js`, `style.css`, `index.html`; create `tests/offline.spec.js`.
 

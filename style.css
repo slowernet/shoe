@@ -1540,3 +1540,10 @@ button:where(:has(> .icon)) {
     box-shadow: 0 4px 12px var(--color-shadow-md);
     z-index: 1000;
 }
+
+/* Offline: editing paused */
+body.offline #boardContainer,
+body.offline .toolbar-right {
+    pointer-events: none;
+    opacity: 0.6;
+}
