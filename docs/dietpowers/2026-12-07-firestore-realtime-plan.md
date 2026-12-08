@@ -1,6 +1,6 @@
 # Plan: Firestore storage with real-time collaboration
 
-- Spec: `docs/dietpowers/2026-12-07-firestore-realtime-spec.md` @ 2efba5d
+- Spec: `docs/dietpowers/2026-12-07-firestore-realtime-spec.md` @ d298203
 - Base: main
 - Commits: approved
 
@@ -56,6 +56,7 @@ Copied verbatim from the spec's Constraints section.
     - `firestoreClient(page)`: in `page.evaluate`, imports the R1 URLs, `initializeApp(config, 'test-client')` with the `firebase-config.js` values (imported from `/firebase-config.js`), `initializeFirestore(app, {}, 'shoe-test')`, and stores the handle on `window.__testDb`. Returns nothing; later helpers use `window.__testDb`.
     - `createTestBoard(page, { properties, cards })` -> boardId: creates the board through the page with `import('/store.js')` and `createBoard`, records the ID in a per-test list.
     - `readBoard(page, id)` -> `{ exists, properties }` and `readCards(page, id)` -> array, via `window.__testDb`.
+    - `trackBoard(id)`: adds an ID to the per-test list; used by tests that create boards through the UI (the ID is parsed from the URL).
     - `cleanupBoards(page)`: deletes all cards and the board document for each recorded ID; called from `test.afterEach`.
 - Run all tests: `npm --prefix tests test`. Run one file: `npm --prefix tests test -- <file>`.
 
@@ -81,7 +82,7 @@ Copied verbatim from the spec's Constraints section.
 - `.gitignore` adds `*-debug.log`, `tests/node_modules/`, `tests/test-results/`, `tests/playwright-report/`.
 - `tests/package.json`: `"private": true`, `"type": "module"`, `"scripts": { "test": "playwright test" }`, dev dependency `@playwright/test` at the latest 1.x version at install time, pinned exactly. Run `npm --prefix tests install` and `npx --prefix tests playwright install chromium`.
 - `newBoardId` uses `crypto.getRandomValues` on a `Uint8Array`, discards bytes ≥ 252, maps `byte % 36` into `abcdefghijklmnopqrstuvwxyz0123456789`, draws more bytes until 20 characters, then joins groups of 5 with `-`.
-- `createBoard` writes `boards/<id>` with `setDoc` as `{ version: 1, createdAt: serverTimestamp(), properties }`, then writes cards in `writeBatch` chunks of at most 500 (`setDoc` per card at `boards/<id>/cards/<card.id>`, without the `id` field).
+- `createBoard` writes `boards/<id>` with `setDoc` as `{ version: 1, createdAt: serverTimestamp(), properties }`, then writes cards in `writeBatch` chunks produced by `chunk(cards, 500)` (the helper from Task 2; define it in this task and export it) (`setDoc` per card at `boards/<id>/cards/<card.id>`, without the `id` field).
 - Deploy the rules before running tests: `firebase deploy --only firestore --project shoe-slowernet` (publishes to both databases).
 - `CLAUDE.md` Running and verifying section: dev server is `firebase emulators:start --only hosting` at `http://localhost:8888` using database `shoe-test`; rules deploy with `firebase deploy --only firestore`; tests run with `npm --prefix tests test`; remove the browser-sync command and the Node `vm` testing note (app.js becomes a module in Task 3). Project layout table gains `store.js`, `firebase-config.js`, `firestore.rules`, `firebase.json`, `tests/`.
 
@@ -91,7 +92,7 @@ Copied verbatim from the spec's Constraints section.
     - `named database accepted by initializeFirestore` (R2): `createBoard` resolves, and `readBoard` through `window.__testDb` (database `shoe-test`) sees the board. Fails if `initializeFirestore` ignores the database ID (the write would go elsewhere or throw).
     - `newBoardId format and spread`: 1000 IDs all match the canonical pattern and are unique; across them each of the 36 characters appears at least once. Fails if the alphabet, length, grouping or rejection step is wrong.
     - `normalizeBoardId`: `'k3x9q-2m7p0-a8w5r-1t6zc'` -> `{ id }`; `'K3X9Q2M7P0A8W5R1T6ZC'` -> `{ redirect: 'k3x9q-2m7p0-a8w5r-1t6zc' }`; `'abc'` -> `{ notFound: true }`. Fails if normalization changes.
-    - `createBoard writes cards in chunks`: `createBoard` with 1200 cards; `readCards` returns 1200. Fails if chunks exceed 500 (Firestore rejects) or cards are dropped.
+    - `createBoard writes all cards`: `createBoard` with 1200 cards; `readCards` returns 1200. Fails if cards are dropped across chunks. (Firestore accepts batches over 500, so this test cannot detect a missing split; the Behavior requirement to split with `chunk(cards, 500)` is checked in code review.)
 - `tests/rules.spec.js` (criterion 7): with `firestoreClient`, `getDocs(collection(__testDb, 'boards'))` rejects with code `permission-denied`; `getDoc(doc(__testDb, 'boards', 'not-a-valid-id'))` rejects with `permission-denied`; `getDoc` of a board created by `createTestBoard` succeeds. Fails if a `list` rule is added or the ID pattern loosens.
 - Command: `npm --prefix tests test -- store-setup.spec.js rules.spec.js`
 
@@ -101,22 +102,22 @@ Copied verbatim from the spec's Constraints section.
 
 **Interfaces produced (`store.js`):**
 - `export function subscribe(boardId, { onBoard, onCards, onStatus, onError })` -> unsubscribe function (stops both listeners).
-    - `onBoard(properties | null)`, `onCards(cards)` where `cards` is `[{ id, title, description, position, values }]`, `onStatus({ fromCache })` where `fromCache` is the latest snapshot's `metadata.fromCache` (the app turns this into online/offline in Task 6), `onError(error)`.
+    - `onBoard(properties | null)`, `onCards(cards)` where `cards` is `[{ id, title, description, position, values }]`, `onStatus({ source, fromCache })` where `source` is `'board'` or `'cards'` and `fromCache` is that snapshot's `metadata.fromCache` (the app tracks the latest value per source), `onError(error)`.
 - `export function updateBoard(boardId, fields)` -> Promise.
 - `export function setCard(boardId, card)` -> Promise (`card.id` is the document ID; the stored data excludes `id`).
 - `export function updateCard(boardId, cardId, fields)` -> Promise.
 - `export function deleteCard(boardId, cardId)` -> Promise.
 - `export function deleteBoardDoc(boardId)` -> Promise.
 - `export async function commitBatch(boardId, ops)`; `ops` items: `{ kind: 'setBoard', data: { properties } }`, `{ kind: 'updateBoard', data: fields }`, `{ kind: 'setCard', cardId, data }`, `{ kind: 'updateCard', cardId, data: fields }`, `{ kind: 'deleteCard', cardId }`.
-- `export function chunk(list, size)` -> array of arrays, each at most `size` long, order kept.
+- `chunk(list, size)` (exported in Task 1) -> array of arrays, each at most `size` long, order kept; `commitBatch` uses it.
 - `export { deleteField }` re-exported for `app.js`.
 
 **Context:** R4, R5, R6, R7. Task 1's `store.js`.
 
 **Behavior:**
 - Both listeners use `onSnapshot(ref, { includeMetadataChanges: true }, next, error)`.
-- Board listener: if `snapshot.exists()`, call `onBoard(snapshot.data().properties ?? {})` when the data changed since the last call (compare with the previous `JSON.stringify` of the data, or skip when `metadata` alone changed per R7); if `!snapshot.exists() && !snapshot.metadata.fromCache`, call `onBoard(null)`; if `!exists && fromCache`, do not call `onBoard`. Always call `onStatus({ fromCache: snapshot.metadata.fromCache })`.
-- Cards listener: on the first snapshot, or when `snapshot.docChanges().length > 0`, call `onCards` with all documents mapped to `{ id: doc.id, ...doc.data() }`. Always call `onStatus`.
+- Board listener: if `snapshot.exists()`, call `onBoard(snapshot.data().properties ?? {})` when the data changed since the last call (compare with the previous `JSON.stringify` of the data, or skip when `metadata` alone changed per R7); if `!snapshot.exists() && !snapshot.metadata.fromCache`, call `onBoard(null)`; if `!exists && fromCache`, do not call `onBoard`. Always call `onStatus({ source: 'board', fromCache: snapshot.metadata.fromCache })`.
+- Cards listener: on the first snapshot, or when `snapshot.docChanges().length > 0`, call `onCards` with all documents mapped to `{ id: doc.id, ...doc.data() }`. Always call `onStatus({ source: 'cards', fromCache: snapshot.metadata.fromCache })`.
 - `setBoard` op: `batch.set(boardRef, { version: 1, createdAt: serverTimestamp(), properties: data.properties })` with no merge option.
 - `commitBatch` splits `ops` with `chunk(ops, 500)`, commits chunks in order, awaits each, and rejects with the first error; earlier chunks stay committed.
 - All writes return the Firestore promise unchanged.
@@ -125,9 +126,11 @@ Copied verbatim from the spec's Constraints section.
 - `field-level writes do not overwrite` (criterion 3 at store level): A `updateCard(id, c1, { 'values.p_status': 'Shipped' })` and B `updateCard(id, c1, { 'values.p_priority': 'P0' })` started together; after both resolve, `readCards` shows both. Fails if a write replaces the whole `values` map.
 - `remote change reaches subscriber within 2 seconds`: B subscribes; A `updateCard`; B's `onCards` receives the new value within 2000 ms. Fails if the cards listener misses `docChanges`.
 - `onBoard(null) only when the server confirms`: subscribe to a valid but never-created ID; `onBoard(null)` is called once. Then, in a fresh page with `page.route('https://firestore.googleapis.com/**', r => r.abort())`, subscribe to an existing board; within 15 seconds `onBoard` is never called with `null`. Fails if the `fromCache` condition is dropped.
-- `metadata-only snapshots call onStatus only`: after the first data, toggle `context.setOffline(true)` then `false`; `onStatus` receives `{ fromCache: true }` then `{ fromCache: false }`, and `onCards` is not called again. Fails without `includeMetadataChanges` or if metadata snapshots call `onCards`.
+- `status arrives from both sources`: after subscribing, `onStatus` has been called with `source: 'board'` and with `source: 'cards'`, each with `fromCache: false` once loaded. Fails if either listener omits its source.
+- `metadata-only snapshots call onStatus only`: after the first data, toggle `context.setOffline(true)` then `false`; `onStatus` receives `fromCache: true` then `fromCache: false` for the cards source, and `onCards` is not called again. Fails without `includeMetadataChanges` or if metadata snapshots call `onCards`.
 - `setBoard replaces properties`: board with properties `{ a, b }`; `commitBatch([{ kind: 'setBoard', data: { properties: { c } } }])`; `readBoard` shows only `c`, plus `version: 1`. Fails if `merge: true` is used.
-- `commitBatch chunks and keeps order`: 1100 `setCard` ops followed by 1 `deleteCard` of the first card; all but the first card exist afterwards. `chunk([1..1100], 500)` lengths are `[500, 500, 100]`. Fails if chunking exceeds 500 or reorders ops.
+- `commitBatch keeps order across chunks`: 1100 `setCard` ops followed by 1 `deleteCard` of the first card; all but the first card exist afterwards. Fails if ops are reordered across chunks.
+- `chunk splits at the size`: `chunk([1..1100], 500)` lengths are `[500, 500, 100]` and order is kept. Fails if `chunk` changes. (A missing split inside `commitBatch` is not detectable by Firestore; code review checks that `commitBatch` uses `chunk(ops, 500)`.)
 - Command: `npm --prefix tests test -- store-sync.spec.js`
 
 ### - [ ] Task 3: Module conversion, routing, start screen, loading and not-found, SDK failure
@@ -151,11 +154,11 @@ Copied verbatim from the spec's Constraints section.
 - `loadFromStorage`/`saveToStorage` stop reading or writing board data; `theme` keeps using `kanban_theme`.
 
 **Tests (`tests/routing.spec.js`):**
-- `start screen creates a board` (criterion 1): `/` shows `New board`; click; URL becomes `/b/<id>` matching the pattern; `readBoard` shows exactly one property with `isTitle: true`. Fails if `createBoard` or navigation breaks.
+- `start screen creates a board` (criterion 1): `/` shows `New board`; click; URL becomes `/b/<id>` matching the pattern; `trackBoard(id)`; `readBoard` shows exactly one property with `isTitle: true`. Fails if `createBoard` or navigation breaks.
 - `non-canonical link redirects` (criterion 2): `/b/K3X9Q2M7P0A8W5R1T6ZC` ends at `/b/k3x9q-2m7p0-a8w5r-1t6zc`; `/b/abc` shows `Board not found`. Fails if `normalizeBoardId` is not used.
 - `legacy board download` (criterion 10): set `kanban_schema`/`kanban_records` from `samples/roadmap.json` via `addInitScript`; `/` shows `Download old board`; the download's JSON passes `app.validateImportData`. Without legacy keys the button is hidden. Fails if the button logic or export format changes.
 - `SDK load failure message`: `page.route('https://www.gstatic.com/firebasejs/**', r => r.abort())`; `/` shows `Couldn't load the app. Check your connection and reload.` within 2 seconds. Fails if `onerror` is missing.
-- `SDK hang message`: route gstatic to never respond (`route` handler that does not call `continue`/`fulfill`); the message appears after 10 seconds (assert within 12). Fails if the timer waits for `DOMContentLoaded`.
+- `SDK hang message`: route gstatic to never respond (`route` handler that does not call `continue`/`fulfill`); open the page with `page.goto('/', { waitUntil: 'commit' })` (the `load` event never fires); the message appears after 10 seconds (assert within 12). Fails if the timer waits for `DOMContentLoaded`.
 - `new board offline`: `context.setOffline(true)` after load; `New board` is disabled. Fails if the `navigator.onLine` check is missing.
 - Command: `npm --prefix tests test -- routing.spec.js`
 
@@ -165,12 +168,14 @@ Copied verbatim from the spec's Constraints section.
 
 **Interfaces produced (`app.js`):**
 - `startBoard()`: loads view settings, calls `store.subscribe(this.boardId, { onBoard: p => this.applyRemoteBoard(p), onCards: c => this.applyRemoteCards(c), onStatus: s => this.applyStatus(s), onError: e => this.handleListenerError(e) })`.
-- `applyRemoteBoard(properties | null)`: `null` shows not-found; otherwise rebuilds `this.schema` from the map (array of `{ id, ...property, visible: !hidden.includes(id) }` sorted by `order`), then renders.
-- `applyRemoteCards(cards)`: rebuilds `this.records` (`{ id, title, description, position, values }`), then renders.
-- `applyStatus({ fromCache })`: in this task only ends loading (shows the board once both board and cards have had a snapshot with `fromCache === false`); Task 6 adds offline handling.
+- `applyRemoteBoard(properties | null)`: `null` shows not-found; otherwise rebuilds `this.schema` from the map (array of `{ id, ...property, visible: !hidden.includes(id) }` sorted by `order`), calls `updateGroupByDropdown()`, then renders.
+- `applyRemoteCards(cards)`: rebuilds `this.records` (`{ id, title, description, position, values }`), renders, and calls `refreshCardModal()` if the card modal is open (Task 5 replaces this with `updateCardModal`).
+- `applyStatus({ source, fromCache })`: stores `this.latestFromCache[source] = fromCache` and `this.serverSeen[source] ||= !fromCache`; in this task it only ends loading (shows the board once `serverSeen.board && serverSeen.cards`); Task 6 adds offline handling.
 - `toStoredCard(record)` exactly as the spec's Data model bullet.
 - `loadViewSettings()` / `saveViewSettings()` for `kanban_view_<boardId>` = `{ groupBy, hidden }`.
-- `write(promise)`: attaches `.catch(e => this.handleWriteError(e))` and returns the promise. Every store write goes through it (Task 6 adds the offline guard here).
+- `write(fn)`: calls `fn()` (which returns a store promise), attaches a separate handler `promise.catch(e => this.handleWriteError(e))` for the banner, and returns the original `promise`, which still rejects. Every store write goes through it; callers pass a function so Task 6 can add the offline guard without changing call sites. Multi-step callers (import, Delete board) `await` it and stop at the first rejection.
+- `createRecord(values = {})`: returns the new card ID; writes one `setCard` including `values`.
+- `applyOptionChanges(property, draft, records)` -> `{ options, optionColors, columnOrder, changedValues }` and `convertPropertyType(propertyId, oldType, newType, records)` -> `changedValues`, where `records` are deep copies and `changedValues` is a list of `{ cardId, value }`; neither reads or mutates `this.records` or the live schema entry.
 - `handleWriteError(error)`: `console.error(error)`; banner `Couldn't save your last change: <message>`, hidden after 5 seconds.
 
 **Context:** R4, R5, R9; spec sections Data model, How existing actions map to writes, Inputs and failure behavior. Tasks 1 to 3.
@@ -178,14 +183,14 @@ Copied verbatim from the spec's Constraints section.
 **Behavior:**
 - Every row of the spec's "How existing actions map to writes" table is implemented as stated. Existing methods change from mutate-and-`saveToStorage` to building the write and calling `store.*` through `write()`; the in-memory arrays are updated by the snapshot, not by the action (latency compensation per R7 makes it immediate).
     - `updateRecord`, `setRecordPropertyValue`: `updateCard` with dot paths (`title`, `description`, `values.<propertyId>`).
-    - `createRecord`: new ID from `generateId()`, `setCard` with `toStoredCard`; returns the ID so callers can open the modal once the record arrives (open the modal from `applyRemoteCards` when `this.pendingOpenCardId` appears).
+    - `createRecord(values)`: new ID from `generateId()`, one `setCard` with `toStoredCard({ id, title: '', values })`; returns the ID so callers can open the modal once the record arrives (open the modal from `applyRemoteCards` when `this.pendingOpenCardId` appears). The column "New card" button passes `{ [groupBy]: columnKeyToValue(groupProperty, columnKey) }` (nothing for `__empty__`) instead of calling `setRecordPropertyValue` afterwards.
     - Drag (`setupSortables` `onEnd`): one `commitBatch` with the group-by update and only the `position` values that changed.
     - Column reorder: `updateBoard({ ['properties.<id>.columnOrder']: newOrder })`.
     - `addProperty`, duplicate: `updateBoard({ ['properties.<newId>']: toStoredProperty(p, schema.length) })`.
-    - Save property editor: compute new values with `applyOptionChanges`/`convertPropertyType` against copies of the affected records (do not mutate `this.records`), then one `commitBatch` with `updateBoard` for each changed field of the property and `updateCard` for each card whose value changed.
+    - Save property editor: deep-copy `this.records`, call `applyOptionChanges(property, draft, copies)` and, if the type changed, `convertPropertyType(id, oldType, newType, copies)`; then one `commitBatch` with an `updateBoard` op holding each property field (`name`, `type`, `options`, `optionColors`, `columnOrder`) whose new value differs from the stored property, and an `updateCard` op (`values.<id>`) per entry in `changedValues`.
     - `deleteProperty`: `commitBatch` with `updateBoard({ ['properties.<id>']: deleteField() })` and `updateCard({ ['values.<id>']: deleteField() })` for cards with a value.
-    - Delete all cards: `commitBatch` of `deleteCard`. Delete board (menu label `Delete board...`): `commitBatch` of `deleteCard`, then `deleteBoardDoc`, then `location.assign('/')`.
-    - Import (`loadFromFile`): `validateImportData` (extended per the spec: string IDs matching `^[A-Za-z0-9_-]+$`, not `^__.*__$`, unique within the file; throws with a message that names the bad ID), `normalizeImportedData`, `coerceTypedValues`, then `commitBatch` with `setBoard` (properties map from `toStoredProperty`), `deleteCard` for current records, `setCard` for imported records via `toStoredCard`. Stores the file's `viewState.groupBy` in view settings. If `commitBatch` rejects, banner `Import stopped partway: <message>. Import the file again to finish.`
+    - Delete all cards: `commitBatch` of `deleteCard`. Delete board (menu label `Delete board...`): `await write(() => commitBatch(deletes))`, then `await write(() => deleteBoardDoc(id))`, then `location.assign('/')`; if either rejects or `write` returns `undefined`, stop without navigating.
+    - Import (`loadFromFile`): `validateImportData` (extended per the spec: string IDs matching `^[A-Za-z0-9_-]+$`, not `^__.*__$`, unique within the file; throws with a message that names the bad ID), `normalizeImportedData`, `coerceTypedValues`, then `commitBatch` with `setBoard` (properties map from `toStoredProperty`), `deleteCard` for current records, `setCard` for imported records via `toStoredCard`. Stores the file's `viewState.groupBy` in view settings. If `await write(() => commitBatch(ops))` rejects, banner `Import stopped partway: <message>. Import the file again to finish.` (this replaces the generic write-error banner for this case).
     - Group by, visibility toggles, Hide all, Show all: update view settings and re-render only.
     - `Copy link` menu item: `navigator.clipboard.writeText(location.href)`, then `showSavedIndicator`-style confirmation text `Link copied`.
 - Group-by fallback: after the first board snapshot, if `groupBy` names no property, use `null` in memory without saving.
@@ -198,9 +203,12 @@ Copied verbatim from the spec's Constraints section.
     - `option rename updates cards everywhere` (criterion 5): A renames `Shipped` to `Done` in the Status editor and saves; B shows `Done`; no card in `readCards` holds `Shipped`. Fails if card updates are missing from the batch.
     - `view settings are per person` (criterion 6): A changes Group by and hides Theme; B's group-by select and visible properties are unchanged. Fails if view settings are written to Firestore.
     - `delete property clears values`: A deletes Effort; `readBoard` lacks it and no card has `values.p_effort`. Fails if `deleteField` is not applied to cards.
-    - `write error banner`: in A, `app.write(Promise.reject(new Error('boom')))` shows `Couldn't save your last change: boom`, gone after 6 seconds. Fails if `handleWriteError` is missing.
+    - `write error banner`: in A, `app.write(() => Promise.reject(new Error('boom')))` shows `Couldn't save your last change: boom`, gone after 6 seconds, and the returned promise rejects. Fails if `handleWriteError` is missing or `write` swallows the rejection.
+    - `column New card keeps the column value`: grouped by Status, A clicks "New card" under `Blocked`; `readCards` has a new card with `values.p_status === 'Blocked'`; grouped by Customer-facing, a card created under `false` stores boolean `false`. Fails if the value is set after `createRecord` instead of inside it.
+    - `option rename keeps custom column order`: A drags the Status columns into a custom order, renames `Shipped` to `Done`; `readBoard` `columnOrder` contains `Done` at `Shipped`'s position. Fails if `columnOrder` is left out of the batch.
 - `tests/import.spec.js`:
-    - `import sample roadmap` (criterion 9): new board; import `samples/roadmap.json`; `readCards` length 32; `readBoard` has 10 non-title properties and one title; Export JSON's `records` and `schema` equal the file's apart from `exportedAt` and `visible`. Fails if `setBoard` merges or `toStoredCard` drops fields.
+    - `import sample roadmap` (criterion 9): new board; import `samples/roadmap.json`; `readCards` length 32; `readBoard` has 10 non-title properties and one title; Export JSON's `records` and `schema` equal the file's apart from `exportedAt` and `visible`, after giving the file's properties `options: []`, `optionColors: {}`, `columnOrder: []` where missing. Fails if `setBoard` merges or `toStoredCard` drops fields.
+    - `import stopped partway banner`: import a file of 1200 cards while routing that aborts Firestore write requests after the first commit (count `Write` channel requests in `page.route`); the banner `Import stopped partway:` appears. Fails if `write` swallows the rejection or the import ignores it.
     - `invalid IDs rejected` (criterion 14): files with duplicate record IDs, a property ID containing `.`, and a record ID `__x__` each show the error alert, and `readBoard`/`readCards` are unchanged. Fails if validation is not extended.
     - `missing description and position default` (criterion 19): import a file whose records lack both; card documents hold `description: ''`, `position: 0`. Fails if `toStoredCard` defaults are missing.
 - Command: `npm --prefix tests test -- sync.spec.js import.spec.js`
@@ -211,7 +219,7 @@ Copied verbatim from the spec's Constraints section.
 
 **Interfaces produced (`app.js`):**
 - `refreshCardModal()` replaced by `updateCardModal(record)`: in-place update per the spec; tracks per-field the property definition it was built from (`name`, `type`, `options`, `optionColors`) to decide rebuilds.
-- `propertyEditorBase`: the property copy taken in `openPropertyEditorModal`; `checkPropertyEditor()` called from `applyRemoteBoard`.
+- `propertyEditorBase`: the property copy taken in `openPropertyEditorModal`, set to `null` whenever the editor closes, saves, duplicates or deletes (before the write is sent); `checkPropertyEditor()` called from `applyRemoteBoard` and returns at once when `propertyEditorBase` is `null`.
 - `deepEqual(a, b)`: arrays by order and value, plain objects by key and value ignoring key order.
 - `dragActive` flag set in Sortable `onStart`, cleared in `onEnd`; `renderBoard` requests made while it is set run once after `onEnd`.
 
@@ -228,6 +236,7 @@ Copied verbatim from the spec's Constraints section.
 - `stale button click uses current record`: B opens a card, clicks the `Platform` Team button (focus stays on it); A adds `Data` to Team; B clicks `Mobile`; `readCards` Team is `['Platform', 'Data', 'Mobile']` in any order. Fails if the handler reads a captured record.
 - `option rename refreshes open modal` (criterion 17): B has the card modal open; A renames a Status option; B's Status buttons show the new name. Fails if fields are not rebuilt on definition change.
 - `editor closes on remote change` (criterion 12): B opens the Status editor; A renames an option and saves; B sees the "Someone else changed" alert (accept via `page.on('dialog')`), the editor is hidden, and no Status value changed after B's editor closed. Fails if `checkPropertyEditor` is missing.
+- `own save shows no alert`: B opens the Status editor, renames an option and saves, and separately deletes another property from its editor; `page.on('dialog')` fails the test if any dialog other than the delete confirmation appears. Fails if `propertyEditorBase` is not cleared.
 - `editor stays open on unrelated change` (criterion 18): B opens the Status editor; A adds a property; B's editor stays open. Fails if comparison is by reference or includes `columnOrder`.
 - `open card deleted remotely closes modal`: B opens a card; A deletes it; B's modal closes. Fails if the missing-card check is absent.
 - `remote change during drag waits`: B starts a drag (mouse down and move on a card handle, no mouse up); A edits another card's title; B's board DOM is unchanged until mouse up, then shows A's change. Fails if renders are not deferred.
@@ -238,9 +247,9 @@ Copied verbatim from the spec's Constraints section.
 **Files:** modify `app.js`, `style.css`, `index.html`; create `tests/offline.spec.js`.
 
 **Interfaces produced (`app.js`):**
-- `this.online` boolean; `applyStatus({ fromCache })` and `window` `online`/`offline` listeners update it per the spec's Online only rules; `setOnline(value)` toggles `body.offline` and the banner.
+- `this.online` boolean; `applyStatus({ source, fromCache })` and `window` `online`/`offline` listeners update it per the spec's Online only rules, using `this.latestFromCache.board` and `.cards` from Task 4 ("either listener" means either value is `true`); `setOnline(value)` toggles `body.offline` and the banner.
 - `canWrite()` -> `this.online && !this.listenerFailed`.
-- `write(promise)` from Task 4 becomes `write(fn)`: returns `undefined` without calling `fn` when `!canWrite()`; otherwise calls `fn()` and attaches the error handler. Callers pass a function so no Firestore call starts while offline.
+- `write(fn)` from Task 4 gains a guard: returns `undefined` without calling `fn` when `!canWrite()`. Call sites are unchanged.
 - `handleListenerError(error)`: sets `listenerFailed`, shows `Can't reach the board: <message>. Reload to try again.`, applies the offline styling.
 
 **Context:** spec sections Online only and Errors; R7. Tasks 1 to 5.
@@ -248,15 +257,15 @@ Copied verbatim from the spec's Constraints section.
 **Behavior:**
 - Offline after an `offline` event or any `fromCache: true` status (including during loading). Online after a `fromCache: false` status, or on the `online` event unless the latest status had `fromCache: true`.
 - Offline: banner `Offline, editing paused`; `body.offline` sets `pointer-events: none` on the board and toolbar actions and disables inputs, textareas, selects and buttons inside open modals except close buttons; re-enabled when online.
-- Every write path, including the body-level JSON drop handler and keyboard-triggered buttons, goes through `write(fn)`.
+- Every write path, including keyboard-triggered buttons, goes through `write(fn)`. The body-level JSON drop handler (`setupDragAndDrop`) and the import file input return early when `!canWrite()`, before showing the import confirmation.
 - The banner element is shared: offline, listener error, write error and import-partial messages use one `#banner` with a `kind` so a later message replaces an earlier one; offline and listener-error banners stay until cleared; write-error and import messages hide after 5 seconds.
 
 **Tests (`tests/offline.spec.js`):**
-- `offline banner and blocked editing` (criterion 8): `context.setOffline(true)`; banner appears within 5 seconds; clicking a card does not open the modal; `setOffline(false)`; banner disappears; a card opens and an edit saves (`readCards`). Fails if `fromCache` status is ignored.
+- `offline banner and blocked editing` (criterion 8): `context.setOffline(true)`; banner appears within 5 seconds; a card's computed `pointer-events` is `none`, and `click({ force: true })` on it does not open the modal; `setOffline(false)`; banner disappears; a card opens and an edit saves (`readCards`). Fails if offline handling or the `body.offline` styling is missing. (Criterion 13's test covers `fromCache`.)
 - `cache-only load stays loading` (criterion 13): route-abort `https://firestore.googleapis.com/**`; open an existing board's link; `Loading board...` and the offline banner show; `Board not found` never appears within 15 seconds. Fails if loading treats a cache miss as missing.
-- `offline drop writes nothing` (criterion 15): offline; dispatch a drop of `samples/roadmap.json` and confirm the import dialog; back online; `readBoard`/`readCards` unchanged. Fails if the drop path bypasses `write(fn)`.
+- `offline drop writes nothing` (criterion 15): offline; dispatch a drop of `samples/roadmap.json` on `document.body`; no import confirmation appears; back online; `readBoard`/`readCards` unchanged. Fails if the drop handler does not check `canWrite()`.
 - `short drop clears banner` (criterion 16): with Firestore connected, `page.evaluate(() => { dispatchEvent(new Event('offline')); setTimeout(() => dispatchEvent(new Event('online')), 500) })`; after 1 second no banner. Fails if the `online` event cannot clear offline.
-- `listener error banner`: `app.handleListenerError(new Error('boom'))` shows `Can't reach the board: boom. Reload to try again.` and a card click does not open the modal. Fails if `canWrite` ignores `listenerFailed`.
+- `listener error banner`: `app.handleListenerError(new Error('boom'))` shows `Can't reach the board: boom. Reload to try again.`; then `page.evaluate(() => app.updateRecord(<cardId>, { title: 'x' }))`; `readCards` shows the title unchanged. Fails if `canWrite` ignores `listenerFailed`.
 - Command: `npm --prefix tests test -- offline.spec.js`, then the full suite: `npm --prefix tests test`
 
 ## After the last task
