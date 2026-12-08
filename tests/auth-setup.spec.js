@@ -9,6 +9,8 @@ const claims = page => page.evaluate(async () => {
     return { email: claims.email, email_verified: claims.email_verified }
 })
 
+const pageCurrentEmail = page => page.evaluate(async () => (await import('/auth.js')).currentEmail())
+
 test('custom-token users carry a verified email', async ({ page, browser }) => {
     await signInAs(page, USERS.owner)
     expect(await claims(page)).toEqual({ email: USERS.owner, email_verified: true })
@@ -35,16 +37,17 @@ test('auth.js maps users and reports sign-in changes', async ({ page }) => {
     })
     expect(signedIn).toEqual({ email: USERS.owner, current: USERS.owner })
 
-    const afterSignOut = await page.evaluate(async () => {
-        const { onUserChange, signOut, currentEmail } = await import('/auth.js')
-        const seen = []
-        const stop = onUserChange(user => seen.push(user))
+    // The app reloads on sign-out, so the callback reports through an exposed function that survives the reload
+    const seen = []
+    await page.exposeFunction('reportUser', user => seen.push(user))
+    await page.evaluate(async () => {
+        const { onUserChange, signOut } = await import('/auth.js')
+        onUserChange(user => window.reportUser(user))
         await signOut()
-        await new Promise(resolve => setTimeout(resolve, 200))
-        stop()
-        return { last: seen.at(-1), current: currentEmail() }
-    })
-    expect(afterSignOut).toEqual({ last: null, current: null })
+    }).catch(() => {})
+    await expect.poll(() => seen.at(-1)).toBeNull()
+    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
+    expect(await pageCurrentEmail(page)).toBeNull()
 })
 
 test('admin helpers write ownership fields', async ({ page }) => {

@@ -1399,6 +1399,62 @@ button:where(:has(> .icon)) {
     color: var(--color-text-secondary);
 }
 
+.screen-error {
+    font-size: 14px;
+    color: var(--color-danger);
+}
+
+.start-account {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--color-text-secondary);
+}
+
+.board-list {
+    display: flex;
+    flex-direction: column;
+    width: min(480px, 90vw);
+    margin-top: 16px;
+    border-top: 1px solid var(--color-border);
+}
+
+.board-list-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+.board-list-item:hover {
+    background-color: var(--color-bg-secondary);
+}
+
+.board-list-owner {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+}
+
+.board-list-message {
+    padding: 10px 4px;
+    color: var(--color-text-secondary);
+}
+
+.dropdown-email {
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+}
+
 .load-failure {
     position: fixed;
     top: 16px;

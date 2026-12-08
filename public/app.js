@@ -1,6 +1,6 @@
 import * as store from '/store.js'
-import { currentEmail } from '/auth.js'
-import { utilMethods } from '/utils.js'
+import { currentEmail, onUserChange, signIn, signOut } from '/auth.js'
+import { utilMethods, boardDisplayName } from '/utils.js'
 import { boardMethods } from '/board.js'
 import { cardModalMethods } from '/card-modal.js'
 import { propertyEditorMethods } from '/property-editor.js'
@@ -31,15 +31,27 @@ class KanbanApp {
         this.setupEventListeners()
         this.setupStartScreen()
         this.setupDrawers()
-        this.route()
+        this.showLoading('Loading...')
         window.appStarted = true
         qs('#loadFailure').classList.add('hidden')
+        let firstUser = true
+        onUserChange(user => {
+            if (!firstUser) return location.reload()
+            firstUser = false
+            if (!user) return this.showScreen('signIn')
+            qs('#startEmail').textContent = user.email
+            qs('#menuEmail').textContent = user.email
+            this.route()
+        })
     }
 
     // ===== Routing and screens =====
     route() {
         const match = location.pathname.match(/^\/b\/(.*)$/)
-        if (!match) return this.showScreen('start')
+        if (!match) {
+            this.showScreen('start')
+            return this.renderBoardList()
+        }
         const { id, redirect } = store.normalizeBoardId(decodeURIComponent(match[1]))
         if (redirect) return location.replace(`/b/${redirect}`)
         if (!id) return this.showScreen('notFound')
@@ -48,12 +60,24 @@ class KanbanApp {
     }
 
     showScreen(name) {
-        const screens = { start: '#startScreen', loading: '#loadingScreen', notFound: '#notFoundScreen', board: '#app' }
+        const screens = { signIn: '#signInScreen', start: '#startScreen', loading: '#loadingScreen', notFound: '#notFoundScreen', noAccess: '#noAccessScreen', board: '#app' }
         Object.entries(screens).forEach(([key, selector]) => qs(selector).classList.toggle('hidden', key !== name))
     }
 
-    startBoard() {
+    showLoading(text) {
+        qs('#loadingScreen .screen-text').textContent = text
         this.showScreen('loading')
+    }
+
+    showSignInError(error) {
+        const cancelled = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)
+        const message = qs('#signInError')
+        message.textContent = cancelled ? 'Sign-in was cancelled' : error.code === 'auth/popup-blocked' ? 'Allow pop-ups to sign in' : `Couldn't sign in: ${error.message}`
+        message.classList.remove('hidden')
+    }
+
+    startBoard() {
+        this.showLoading('Loading board...')
         this.loadViewSettings()
         window.addEventListener('offline', () => this.setOnline(false))
         window.addEventListener('online', () => {
@@ -226,6 +250,31 @@ class KanbanApp {
         const legacyBtn = qs('#downloadOldBoardBtn')
         legacyBtn.classList.toggle('hidden', !localStorage.getItem('kanban_schema') && !localStorage.getItem('kanban_records'))
         legacyBtn.onclick = () => this.downloadLegacyBoard()
+
+        qs('#signInBtn').onclick = () => {
+            qs('#signInError').classList.add('hidden')
+            signIn().catch(error => this.showSignInError(error))
+        }
+        qs('#startSignOutBtn').onclick = () => signOut()
+    }
+
+    async renderBoardList() {
+        const list = qs('#boardList')
+        const email = currentEmail()
+        const message = text => list.replaceChildren(el('p', { class: 'board-list-message', text }))
+        let boards
+        try {
+            boards = await store.listMyBoards(email)
+        } catch (error) {
+            if (error.code !== 'permission-denied') return message(`Couldn't load your boards: ${error.message}`)
+            boards = []
+        }
+        if (!boards.length) return message('No boards yet')
+        const time = board => board.createdAt?.getTime() ?? 0
+        list.replaceChildren(...boards.sort((a, b) => time(b) - time(a)).map(board => el('a', { class: 'board-list-item', href: `/b/${board.id}` },
+            el('span', { class: 'board-list-name', text: boardDisplayName(board) }),
+            board.ownerEmail === email ? null : el('span', { class: 'board-list-owner', text: board.ownerEmail })
+        )))
     }
 
     createNewBoard(syncButtons) {
@@ -533,6 +582,8 @@ class KanbanApp {
         qs('#themeToggleBtn').onclick = () => {
             this.toggleTheme()
         }
+
+        qs('#signOutBtn').onclick = () => signOut()
 
         qs('#deleteAllCardsBtn').onclick = () => {
             if (this.records.length === 0) {

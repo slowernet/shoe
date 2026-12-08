@@ -157,7 +157,7 @@ Departure: `tests/board-helpers.js` needed no change; `cleanupBoards` keeps its 
 
 Departure: `store-sync.spec.js` also signs in its second pages (`other`, `blocked`) as the owner, and `listMyBoards` uses one board the owner owns plus one owned by `USERS.editor` and shared with the owner (instead of two owned boards), so the list also covers boards shared with the user.
 
-### - [ ] Task 3: Sign-in screen, auth-gated routing, reload on auth change, board list and sign-out
+### - [x] Task 3: Sign-in screen, auth-gated routing, reload on auth change, board list and sign-out
 
 **Files:** modify `public/app.js`, `public/index.html`, `public/style.css`, `tests/helpers.js` (drop `signInAs`'s manual reload fallback), `tests/board-helpers.js`, all UI spec files (`drag`, `drawers`, `editing`, `import`, `modal`, `offline`, `realtime`, `routing`, `sync`) to sign in; create `tests/auth-flow.spec.js`.
 
@@ -188,6 +188,14 @@ Departure: `store-sync.spec.js` also signs in its second pages (`other`, `blocke
 - `signing out in another page reloads this one` (criteria 12 second half and 16): two pages in one context, both signed in (shared auth persistence); `signOut()` in page 2 → page 1 shows the sign-in screen. Fails if later auth changes do not reload.
 - `sign-in error messages`: stub `signInWithPopup` failures by evaluating `window.app.showSignInError({ code: 'auth/popup-closed-by-user' })` etc. (expose a small `showSignInError(error)` method used by the sign-in handler); the three texts appear for the three cases. Fails if the code mapping changes. (A real popup cannot be automated; criterion 14 covers it manually.)
 - Command: `npm --prefix tests test -- auth-flow.spec.js`, then the full suite once.
+
+Departure: first-load text reuses `#loadingScreen` through a new `showLoading(text)` (`Loading...` before auth, `Loading board...` in `startBoard`); `#noAccessScreen` is an empty placeholder so `showScreen` can toggle it; Task 5 fills it.
+Departure: `routing.spec.js` `non-canonical link redirects` also signs in first, because the redirect runs in `route()`, which now runs only after a signed-in auth state; `no load failure message when the app loads` waits for `Sign in with Google` instead of `New board`.
+Departure: `auth-setup.spec.js` `auth.js maps users and reports sign-in changes` now reports the sign-out callback through `page.exposeFunction`, because the app's reload on sign-out destroys the `evaluate` context; it then checks `currentEmail()` is `null` on the reloaded sign-in screen.
+Departure: `openBoard` always calls `signInAs(page, as, '/b/' + id)`, which navigates and skips signing in when the page is already signed in as `as`; the UI specs' `beforeEach` `page.goto('/')` lines stay (harmless signed out), so only `routing`, `offline`, `auth-setup` and the helpers changed among existing tests.
+Departure: `new board is owned by the creator` passed before implementation, since Task 2 already passes `currentEmail()` to `createBoard`.
+Departure: `store-sync.spec.js` `listMyBoards returns boards containing the email` first waits for `#boardList` to render, because the start screen's identical in-flight query otherwise shares an older snapshot with the test's query.
+Departure: the board menu test also checks the menu's signed-in email and its `Sign out` item, inside `sign out returns to the sign-in screen`.
 
 ### - [ ] Task 4: Security rules on `shoe-test`
 

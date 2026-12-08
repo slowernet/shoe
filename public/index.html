@@ -27,11 +27,22 @@
 		<script defer src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
 	</head>
 	<body>
+		<div id="signInScreen" class="screen hidden">
+			<h1 class="screen-title">Kanban board</h1>
+			<button id="signInBtn" class="btn btn-primary">Sign in with Google</button>
+			<p id="signInError" class="screen-error hidden" role="alert"></p>
+		</div>
 		<div id="startScreen" class="screen hidden">
+			<div class="start-account">
+				<span id="startEmail" class="start-email"></span>
+				<button id="startSignOutBtn" class="btn btn-small">Sign out</button>
+			</div>
 			<h1 class="screen-title">Kanban board</h1>
 			<button id="newBoardBtn" class="btn btn-primary">New board</button>
 			<button id="downloadOldBoardBtn" class="btn hidden">Download old board</button>
+			<div id="boardList" class="board-list"></div>
 		</div>
+		<div id="noAccessScreen" class="screen hidden"></div>
 		<div id="loadingScreen" class="screen hidden">
 			<p class="screen-text">Loading board...</p>
 		</div>
@@ -84,6 +95,11 @@
 							<div class="dropdown-divider"></div>
 							<button id="themeToggleBtn" class="dropdown-item">
 								Toggle Dark Mode
+							</button>
+							<div class="dropdown-divider"></div>
+							<div id="menuEmail" class="dropdown-email"></div>
+							<button id="signOutBtn" class="dropdown-item">
+								Sign out
 							</button>
 						</div>
 					</div>

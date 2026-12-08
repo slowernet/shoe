@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { readCards, cleanupBoards, newPage, closeContexts } from './helpers.js'
+import { USERS, signInAs, readCards, cleanupBoards, newPage, closeContexts } from './helpers.js'
 import { sample, createSampleBoard, openBoard, setGroup, openCard, record } from './board-helpers.js'
 
 const OFFLINE = 'Offline, editing paused'
@@ -35,6 +35,7 @@ test('offline banner and blocked editing', async ({ page, context }) => {
 test('cache-only load stays loading', async ({ page, browser }) => {
     const id = await createSampleBoard(page)
     const blocked = await newPage(browser)
+    await signInAs(blocked, USERS.owner)
     await blocked.route('https://firestore.googleapis.com/**', r => r.abort())
     await blocked.goto(`/b/${id}`)
     await expect(blocked.getByText('Loading board...')).toBeVisible()

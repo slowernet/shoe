@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect } from '@playwright/test'
-import { createTestBoard } from './helpers.js'
+import { USERS, signInAs, createTestBoard } from './helpers.js'
 
 export const sample = () => JSON.parse(readFileSync(new URL('./fixtures/roadmap.json', import.meta.url)))
 
@@ -20,8 +20,9 @@ export const createSampleBoard = async (page, { cardCount = 5, extraProperties =
     return createTestBoard(page, { properties: storedProperties(schema, extraProperties), cards })
 }
 
-export const openBoard = async (page, id) => {
-    await page.goto(`/b/${id}`)
+// signInAs navigates to the board and signs in only when the page is not already signed in as `as`
+export const openBoard = async (page, id, { as = USERS.owner } = {}) => {
+    await signInAs(page, as, `/b/${id}`)
     await expect(page.locator('#app')).toBeVisible()
 }
 

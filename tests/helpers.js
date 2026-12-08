@@ -52,30 +52,29 @@ export const testToken = async email => {
     return adminAuth.createCustomToken(uid)
 }
 
-const waitForAuth = page => page.waitForFunction(async () => {
-    if (!window.appStarted) return false
-    const { auth } = await import('/auth.js')
-    await auth.authStateReady()
-    return true
-})
+const SIGNED_IN_SCREENS = ['#startScreen', '#app', '#notFoundScreen', '#noAccessScreen']
+
+const waitForScreen = (page, selectors) => page.waitForFunction(selectors => selectors.some(s => document.querySelector(s)?.classList.contains('hidden') === false), selectors)
 
 const pageEmail = page => page.evaluate(async () => (await import('/auth.js')).currentEmail())
 
-// Signs the page in as a test user; the app does not yet reload on sign-in, so the helper reloads it
+// Signs the page in as a test user; the app reloads itself on the auth change, which can destroy the evaluate's context
 export const signInAs = async (page, email, path = '/') => {
     await page.goto(path)
-    await waitForAuth(page)
-    if (await pageEmail(page) === email) return
+    await waitForScreen(page, ['#signInScreen', ...SIGNED_IN_SCREENS])
+    if (await pageEmail(page) === email) return waitForScreen(page, SIGNED_IN_SCREENS)
     const token = await testToken(email)
-    await page.evaluate(async ({ sdk, token }) => {
-        const { auth } = await import('/auth.js')
-        const { signInWithCustomToken } = await import(`${sdk}/firebase-auth.js`)
-        await signInWithCustomToken(auth, token)
-    }, { sdk: SDK, token })
-    const navigated = await page.waitForEvent('framenavigated', { timeout: 1000 }).then(() => true, () => false)
-    if (!navigated) await page.reload()
-    await page.waitForLoadState('domcontentloaded')
-    await waitForAuth(page)
+    await Promise.all([
+        page.waitForNavigation(),
+        page.evaluate(async ({ sdk, token }) => {
+            const { auth } = await import('/auth.js')
+            const { signInWithCustomToken } = await import(`${sdk}/firebase-auth.js`)
+            await signInWithCustomToken(auth, token)
+        }, { sdk: SDK, token }).catch(error => {
+            if (!/context was destroyed|navigat/i.test(error.message)) throw error
+        })
+    ])
+    await waitForScreen(page, SIGNED_IN_SCREENS)
     if (await pageEmail(page) !== email) throw new Error(`signInAs: page is not signed in as ${email}`)
 }
 

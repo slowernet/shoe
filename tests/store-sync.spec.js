@@ -114,6 +114,8 @@ test('board snapshots report name and membership changes', async ({ page }) => {
 })
 
 test('listMyBoards returns boards containing the email', async ({ page }) => {
+    // The start screen's own identical query must finish first, or the SDK shares its older snapshot with this one
+    await expect(page.locator('#boardList > *').first()).toBeVisible()
     const mine = [await createTestBoard(page), await createTestBoard(page, { owner: USERS.editor, members: [USERS.editor, USERS.owner] })]
     const theirs = await createTestBoard(page, { owner: USERS.outsider })
     const boards = await call(page, 'listMyBoards', USERS.owner)
