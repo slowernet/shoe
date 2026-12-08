@@ -44,7 +44,7 @@ const draggedCardStyle = page => page.evaluate(() => {
     const el = document.querySelector('.card-dragging')
     if (!el) return null
     const style = getComputedStyle(el)
-    return { animation: style.animationName, rotate: style.rotate }
+    return { animation: style.animationName, rotate: style.rotate, origin: style.transformOrigin, duration: style.animationDuration, width: el.offsetWidth, height: el.offsetHeight }
 })
 
 test('dragged card tilts and rocks', async ({ page }) => {
@@ -57,6 +57,10 @@ test('dragged card tilts and rocks', async ({ page }) => {
     expect(style).not.toBeNull()
     expect(style.animation).toBe('card-rock')
     expect(style.rotate).not.toBe('none')
+    expect(style.duration).toBe('0.6s')
+    const [originX, originY] = style.origin.split(' ').map(parseFloat)
+    expect(Math.abs(originX - style.width * 0.5)).toBeLessThan(0.5)
+    expect(Math.abs(originY - style.height * 0.1)).toBeLessThan(0.5)
 })
 
 test('dragged card tilts without rocking when motion is reduced', async ({ page }) => {
