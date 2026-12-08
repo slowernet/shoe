@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect } from '@playwright/test'
 import { createTestBoard } from './helpers.js'
 
-export const sample = () => JSON.parse(readFileSync(new URL('../samples/roadmap.json', import.meta.url)))
+export const sample = () => JSON.parse(readFileSync(new URL('./fixtures/roadmap.json', import.meta.url)))
 
 export const storedProperties = (schema, extra = {}) => ({
     ...Object.fromEntries(schema.map((p, i) => {

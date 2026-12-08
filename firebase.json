@@ -1,30 +1,30 @@
 {
     "hosting": {
-        "public": ".",
+        "public": "public",
         "ignore": [
-            "firebase.json",
-            ".firebaserc",
-            "firestore.rules",
-            "docs/**",
-            "samples/**",
-            "tests/**",
-            "tmp/**",
-            ".dietpowers/**",
-            ".playwright-mcp/**",
-            "CLAUDE.md",
-            "*-debug.log",
             "**/.*",
             "**/node_modules/**"
         ],
         "rewrites": [
-            { "source": "/b/**", "destination": "/index.html" }
+            {
+                "source": "/b/**",
+                "destination": "/index.html"
+            }
         ]
     },
     "firestore": [
-        { "database": "shoe-test", "rules": "firestore.rules" },
-        { "database": "shoe-prod", "rules": "firestore.rules" }
+        {
+            "database": "shoe-test",
+            "rules": "firestore.rules"
+        },
+        {
+            "database": "shoe-prod",
+            "rules": "firestore.rules"
+        }
     ],
     "emulators": {
-        "hosting": { "port": 8888 }
+        "hosting": {
+            "port": 8888
+        }
     }
 }

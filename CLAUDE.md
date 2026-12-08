@@ -6,15 +6,16 @@ A single-page Kanban board in plain HTML, CSS and JavaScript. Cards are records 
 
 | File | Contents |
 |---|---|
-| `index.html` | Markup for the toolbar, settings panel and modals. An inline script in `<head>` defines the DOM helpers `qs`, `qsa`, `ready` and `el` |
-| `app.js` | One `KanbanApp` class: storage, schema and records, board rendering, modals, drag and drop, import and export |
-| `store.js` | ES module; the only code that talks to Firestore (Firebase JS SDK 13.4.0 from gstatic): board IDs, subscriptions, writes |
-| `firebase-config.js` | Public Firebase web config (not secret) |
+| `public/` | Everything Firebase Hosting serves; nothing outside it is deployed |
+| `public/index.html` | Markup for the screens, toolbar, settings panel and modals. An inline script in `<head>` defines the DOM helpers `qs`, `qsa`, `ready` and `el` |
+| `public/app.js` | ES module with the `KanbanApp` class: routing, snapshots, writes, banners, online state, rendering, modals, import and export |
+| `public/store.js` | ES module; the only code that talks to Firestore (Firebase JS SDK 13.4.0 from gstatic): board IDs, subscriptions, writes |
+| `public/firebase-config.js` | Public Firebase web config (not secret) |
+| `public/icons.js` | Lucide icon path data and `icon(name, size)`. Elements with `data-icon="name"` get their icon on page load |
+| `public/style.css` | All styles. Colors and spacing come from CSS variables in `:root`, overridden under `[data-theme="dark"]` |
 | `firestore.rules`, `firebase.json`, `.firebaserc` | Security rules (deployed to both databases), Hosting config with the `/b/**` rewrite |
-| `tests/` | Playwright Test specs and `helpers.js`; `package.json` for test tooling only |
-| `icons.js` | Lucide icon path data and `icon(name, size)`. Elements with `data-icon="name"` get their icon on page load |
-| `style.css` | All styles. Colors and spacing come from CSS variables in `:root`, overridden under `[data-theme="dark"]` |
-| `samples/roadmap.json` | 32 roadmap cards with 10 custom properties, in the app's import format |
+| `tests/` | Playwright Test specs and helpers; `package.json` for test tooling only |
+| `tests/fixtures/roadmap.json` | 32 roadmap cards with 10 custom properties, in the app's import format; test data |
 | `docs/` | Plans, notes and specs (`docs/dietpowers/` holds dietpowers specs and plans) |
 
 SortableJS and MicroModal load from a CDN with `defer`.
@@ -35,7 +36,7 @@ SortableJS and MicroModal load from a CDN with `defer`.
 - Tests: `npm --prefix tests install` once, then `npm --prefix tests test` (starts the Hosting emulator if it is not running). Tests create boards in `shoe-test` and delete them afterwards.
 - Test a change by running it in the browser (Playwright), never by reading the code alone. Report what you observed: screenshots, console output, stored values. Say plainly what you did not check.
 - The Playwright browser window may be the one the user is looking at. Its localStorage holds their board. Ask before importing, deleting or resetting data in it.
-- For test data, import `samples/roadmap.json` through the app (`app.loadFromFile`) so it goes through validation and normalization.
+- For test data, import `tests/fixtures/roadmap.json` through the app (`app.loadFromFile`) so it goes through validation and normalization.
 
 ## Priority when instructions conflict
 

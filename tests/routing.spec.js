@@ -30,7 +30,7 @@ test('legacy board download', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('button', { name: 'Download old board' })).toBeHidden()
 
-    const sample = JSON.parse(readFileSync(new URL('../samples/roadmap.json', import.meta.url)))
+    const sample = JSON.parse(readFileSync(new URL('./fixtures/roadmap.json', import.meta.url)))
     await page.evaluate(({ schema, records }) => {
         localStorage.setItem('kanban_schema', JSON.stringify(schema))
         localStorage.setItem('kanban_records', JSON.stringify(records))
