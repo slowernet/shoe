@@ -96,6 +96,7 @@ test('unselected options are tinted with their colour; the selected one is fille
     await expect(selected).toHaveText('In progress')
     await expect(selected).toHaveCSS('background-color', 'rgb(165, 243, 252)')
     await expect(selected).toHaveCSS('font-weight', '500')
+    await expect(status.locator('.select-option', { hasText: 'Blocked' })).toHaveCSS('font-weight', '300')
 })
 
 test('properties area is no taller than before', async ({ page }) => {

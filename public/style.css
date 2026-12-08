@@ -1055,7 +1055,7 @@ body.drag-active::before {
     color: var(--color-text-secondary);
     cursor: pointer;
     transition: all var(--transition-fast);
-    font-weight: var(--font-weight-normal);
+    font-weight: 300;
 }
 
 .select-option:hover {
