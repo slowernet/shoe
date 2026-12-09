@@ -225,7 +225,7 @@ Departure: the spec's rules compiled and deployed unchanged (no `hasAny` fallbac
 Departure: `tests/store-setup.spec.js` `named database accepted by initializeFirestore` now signs in first; it created a board through the app's store while signed out, which the new rules deny.
 Departure: `rules.spec.js`'s `codeOf` returns a string the test function resolves to (otherwise `'ok'`), so `missing board reads as missing` can report `exists()`; that test passed before the rules change too, since the interim rules allowed any well-formed `get`.
 
-### - [ ] Task 5: Opening a board: read first, claim, no access, missing, removed, deleted while open
+### - [x] Task 5: Opening a board: read first, claim, no access, missing, removed, deleted while open
 
 **Files:** modify `public/app.js`, `public/index.html`, `public/style.css`; create `tests/access.spec.js`; modify `tests/routing.spec.js`, `tests/offline.spec.js` if needed.
 
@@ -254,6 +254,11 @@ Departure: `rules.spec.js`'s `codeOf` returns a string the test function resolve
 - `unreachable server keeps loading and retries`: signed in, block `https://firestore.googleapis.com/**`, open a board → `Loading board...` and the offline banner, no not-found/no-access screen; unblock and dispatch `online` → board appears. Fails if a non-permission error routes to a terminal screen or never retries.
 - Existing `routing.spec.js` Board-not-found tests (including `a board deleted while open shows Board not found`, which now relies on the same re-read) and `offline.spec.js` `cache-only load stays loading` must still pass (signed in).
 - Command: `npm --prefix tests test -- access.spec.js routing.spec.js offline.spec.js`, then the full suite once.
+
+Departure: `public/style.css` is unchanged; `#noAccessScreen` reuses the not-found screen's `screen`, `screen-text` and `btn btn-primary` classes. `routing.spec.js` and `offline.spec.js` needed no change.
+Departure: `tests/helpers.js` gains Admin helpers `updateBoardDoc(page, id, fields)` and `deleteBoardTree(page, id)` (cards, then the board, via `recursiveDelete`) for `removed member is shown no access` and `board deleted while open shows Board not found`.
+Departure: `Couldn't open the board: <message>` shows in the loading screen's text; a retry calls `startBoard()` again, which also re-shows `Loading board...` and reloads view settings; when `handleListenerError`'s re-read finds the board still readable, it shows the existing listener-error banner.
+Departure: `board deleted while open shows Board not found`, `missing board shows Board not found` and `unreachable server keeps loading and retries` passed before implementation, because the old subscribe-only path already gave those outcomes; the other three failed as intended.
 
 ### - [ ] Task 6: Board name in the toolbar, owner-only Delete board
 

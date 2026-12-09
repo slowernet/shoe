@@ -76,13 +76,51 @@ class KanbanApp {
         message.classList.remove('hidden')
     }
 
-    startBoard() {
+    async startBoard() {
         this.showLoading('Loading board...')
         this.loadViewSettings()
-        window.addEventListener('offline', () => this.setOnline(false))
-        window.addEventListener('online', () => {
-            if (!Object.values(this.latestFromCache).some(Boolean)) this.setOnline(true)
-        })
+        if (!this.connectionListeners) {
+            this.connectionListeners = true
+            window.addEventListener('offline', () => this.setOnline(false))
+            window.addEventListener('online', () => {
+                if (!Object.values(this.latestFromCache).some(Boolean)) this.setOnline(true)
+            })
+        }
+        let result
+        try {
+            result = await store.getBoard(this.boardId)
+        } catch (error) {
+            if (error.code === 'permission-denied') return this.showScreen('noAccess')
+            console.error(error)
+            this.setOnline(false)
+            return this.scheduleBoardRetry()
+        }
+        if (!result.exists) return this.showScreen('notFound')
+        if ('ownerEmail' in result.data) return this.subscribeBoard()
+        try {
+            await store.claimBoard(this.boardId, currentEmail())
+        } catch (error) {
+            if (error.code === 'permission-denied') return this.showScreen('noAccess')
+            return this.showLoading(`Couldn't open the board: ${error.message}`)
+        }
+        this.subscribeBoard()
+        this.showBanner('You now own this board', 5000)
+    }
+
+    scheduleBoardRetry() {
+        if (this.boardRetry) return
+        const retry = () => {
+            clearTimeout(timer)
+            window.removeEventListener('online', retry)
+            this.boardRetry = false
+            this.startBoard()
+        }
+        const timer = setTimeout(retry, 5000)
+        window.addEventListener('online', retry)
+        this.boardRetry = true
+    }
+
+    subscribeBoard() {
         this.unsubscribe = store.subscribe(this.boardId, {
             onBoard: p => this.applyRemoteBoard(p),
             onCards: c => this.applyRemoteCards(c),
@@ -93,7 +131,14 @@ class KanbanApp {
 
     // ===== Snapshots and connection state =====
     applyRemoteBoard(board) {
-        if (board === null) return this.showScreen('notFound')
+        if (board === null) {
+            this.boardMissing = true
+            return this.showScreen('notFound')
+        }
+        if (!board.memberEmails?.includes(currentEmail())) {
+            this.unsubscribe?.()
+            return this.showScreen('noAccess')
+        }
         const { name, ownerEmail, memberEmails, createdAt } = board
         this.board = { name, ownerEmail, memberEmails, createdAt }
         this.schema = Object.entries(board.properties ?? {})
@@ -135,8 +180,21 @@ class KanbanApp {
         }
     }
 
-    handleListenerError(error) {
+    async handleListenerError(error) {
+        if (this.boardMissing) return
         console.error(error)
+        if (error.code === 'permission-denied') {
+            this.unsubscribe?.()
+            try {
+                const { exists } = await store.getBoard(this.boardId)
+                if (!exists) {
+                    this.boardMissing = true
+                    return this.showScreen('notFound')
+                }
+            } catch (readError) {
+                if (readError.code === 'permission-denied') return this.showScreen('noAccess')
+            }
+        }
         this.listenerFailed = true
         this.listenerMessage = `Can't reach the board: ${error.message}. Reload to try again.`
         this.showBanner(this.listenerMessage, 0, 'listener')
@@ -256,6 +314,7 @@ class KanbanApp {
             signIn().catch(error => this.showSignInError(error))
         }
         qs('#startSignOutBtn').onclick = () => signOut()
+        qs('#backToBoardsBtn').onclick = () => location.assign('/')
     }
 
     async renderBoardList() {

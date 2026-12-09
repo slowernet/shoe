@@ -135,6 +135,15 @@ export const deleteBoardDoc = async (page, id) => {
     await boardRef(id).delete()
 }
 
+export const updateBoardDoc = async (page, id, fields) => {
+    await boardRef(id).update(fields)
+}
+
+// Deletes the cards, then the board document
+export const deleteBoardTree = async (page, id) => {
+    await adminDb.recursiveDelete(boardRef(id))
+}
+
 export const newPage = async browser => {
     const context = await browser.newContext()
     contexts.push(context)
