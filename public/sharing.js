@@ -25,7 +25,7 @@ export const sharingMethods = {
         const name = qs('#boardNameInput').value.trim()
         qs('#boardNameInput').classList.add('hidden')
         qs('#boardName').classList.remove('hidden')
-        if (save && name && name !== boardDisplayName(this.board)) {
+        if (save && name && name !== boardDisplayName(this.board) && this.canWrite()) {
             this.board = { ...this.board, name }
             this.write(() => store.updateBoard(this.boardId, { name }))
         }

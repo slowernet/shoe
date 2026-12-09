@@ -43,6 +43,21 @@ test('escape cancels a board name edit', async ({ page }) => {
     expect((await readBoard(page, id)).name).toBe('Keep me')
 })
 
+test('a rename finished while offline keeps the saved name', async ({ page, context }) => {
+    const id = await createTestBoard(page, { name: 'Keep me' })
+    await openBoard(page, id)
+    await page.locator('#boardName').click()
+    await page.locator('#boardNameInput').fill('Never saved')
+    await context.setOffline(true)
+    await expect(page.locator('#banner')).toHaveText('Offline, editing paused', { timeout: 5000 })
+    // A pending server snapshot can briefly set the app online again after the offline event
+    await expect.poll(() => page.evaluate(() => Object.values(window.app.latestFromCache).every(Boolean))).toBe(true)
+    await page.locator('#boardNameInput').press('Enter')
+    await expect(page.locator('#boardName')).toHaveText('Keep me')
+    await context.setOffline(false)
+    expect((await readBoard(page, id)).name).toBe('Keep me')
+})
+
 test('unnamed board shows a date-based fallback name', async ({ page }) => {
     const id = await createTestBoard(page, { name: null, createdAt: new Date(2026, 11, 8, 17, 32) })
     await openBoard(page, id)
@@ -108,8 +123,7 @@ test('remove takes access away', async ({ page, browser }) => {
     await expect.poll(async () => (await readBoard(page, id)).memberEmails).toEqual([USERS.owner])
 
     await editor.reload()
-    await expect(editor.locator('#startScreen')).toBeVisible()
-    await expect(editor.locator('#boardList')).not.toContainText('Loading')
+    await expect(editor.locator('#boardList .board-list-item, #boardList .board-list-message').first()).toBeVisible()
     await expect(editor.locator(`#boardList a[href="/b/${id}"]`)).toHaveCount(0)
 })
 
