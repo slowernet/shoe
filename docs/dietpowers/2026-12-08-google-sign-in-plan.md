@@ -284,7 +284,7 @@ Additional Task 6 test: `unnamed board shows a date-based fallback name`: `creat
 Departure: `sharing.js` also has `setupBoardNameListeners()`, called from `setupEventListeners`; the name is a `#boardName` button with a hidden `#boardNameInput` beside it. Saving sets `this.board.name` locally before the write so the toolbar does not flash the old name; editing is refused while offline (`canWrite`).
 Departure: added test `escape cancels a board name edit`, for the Escape behavior the plan lists without a test.
 
-### - [ ] Task 7: Share drawer: members, invite, remove
+### - [x] Task 7: Share drawer: members, invite, remove
 
 **Files:** modify `public/sharing.js`, `public/app.js` (register `#shareDrawer` in `setupDrawers` with its close button; `Share...` menu item `#shareBtn`), `public/index.html`, `public/style.css`, `tests/sharing.spec.js`.
 
@@ -304,6 +304,8 @@ Departure: added test `escape cancels a board name edit`, for the Escape behavio
 - `invalid and duplicate invites write nothing` (criterion 11): `bob`, `a@`, `@b`, `a@b@c` each show `Enter a valid email address` and leave `memberEmails` unchanged; inviting `  Shoe-Test-Editor@Example.com ` when already a member leaves it unchanged (no duplicate, lowercased match). Fails if validation or lowercasing is skipped.
 - `editors see the member list read-only`: as editor, the drawer lists both members with `Owner` on the owner, and `#inviteEmail` and remove buttons are absent. Fails if owner-only controls render for editors.
 - Command: `npm --prefix tests test -- sharing.spec.js`, then the full suite once.
+
+Departure: `sharing.js` also has `setupShareListeners()`; Enter in `#inviteEmail` invites too. A valid invite clears the input, including when the email is already a member. Remove buttons use `btn-icon share-remove` (not `close-btn`, which `refreshAvailability` leaves enabled offline), and `renderShareDrawer` calls `refreshAvailability()` so newly rendered controls are disabled while offline. `Share...` is the first menu item, above `Copy link`.
 
 ## After the last task
 

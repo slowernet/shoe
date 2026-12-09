@@ -144,6 +144,7 @@ class KanbanApp {
         this.board = { name, ownerEmail, memberEmails, createdAt }
         this.renderBoardName()
         this.refreshOwnerControls()
+        this.renderShareDrawer()
         this.schema = Object.entries(board.properties ?? {})
             .map(([id, property]) => ({ id, ...property, visible: !this.hidden.includes(id) }))
             .sort((a, b) => a.order - b.order)
@@ -465,7 +466,8 @@ class KanbanApp {
             '#settingsDrawer': '#closeSettingsBtn',
             '#propertyEditorDrawer': '#closePropertyEditorBtn',
             '#propertyNameDrawer': '#closePropertyNameBtn',
-            '#importDrawer': '#closeImportBtn'
+            '#importDrawer': '#closeImportBtn',
+            '#shareDrawer': '#closeShareBtn'
         }
         Object.entries(closeButtons).forEach(([drawer, button]) => { qs(button).onclick = () => this.closeDrawer(drawer) })
         qs('#drawerOverlay').onclick = () => this.closeTopDrawer()
@@ -606,6 +608,7 @@ class KanbanApp {
         this.setupCardModalListeners()
         this.setupPropertyEditorListeners()
         this.setupBoardNameListeners()
+        this.setupShareListeners()
         this.updateGroupByDropdown()
     }
 

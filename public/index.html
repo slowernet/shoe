@@ -73,6 +73,9 @@
 					<div class="dropdown">
 						<button class="btn" data-icon="ellipsis" aria-label="More actions"></button>
 						<div class="dropdown-menu">
+							<button id="shareBtn" class="dropdown-item">
+								Share...
+							</button>
 							<button id="copyLinkBtn" class="dropdown-item">
 								Copy link
 							</button>
@@ -148,6 +151,21 @@
 							rows="4"
 						></textarea>
 					</div>
+				</div>
+			</div>
+
+			<div id="shareDrawer" class="drawer drawer-right hidden">
+				<div class="drawer-header">
+					<h2>Share</h2>
+					<button id="closeShareBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
+				</div>
+				<div class="drawer-body">
+					<div id="shareInvite" class="share-invite">
+						<input id="inviteEmail" class="share-invite-input" type="text" inputmode="email" autocomplete="off" placeholder="Email address" aria-label="Email address">
+						<button id="inviteBtn" class="btn btn-primary">Invite</button>
+					</div>
+					<p id="inviteError" class="share-error hidden">Enter a valid email address</p>
+					<div id="shareMemberList" class="share-member-list"></div>
 				</div>
 			</div>
 

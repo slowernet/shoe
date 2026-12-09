@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { USERS, createTestBoard, readBoard, cleanupBoards, closeContexts } from './helpers.js'
-import { openBoard } from './board-helpers.js'
+import { USERS, createTestBoard, readBoard, readCards, cleanupBoards, closeContexts, newPage, signInAs } from './helpers.js'
+import { openBoard, openCard, createSampleBoard, setGroup } from './board-helpers.js'
 
 const row = (page, id) => page.locator(`#boardList a[href="/b/${id}"]`)
 
@@ -61,4 +61,81 @@ test('only the owner sees Delete board', async ({ page }) => {
     await page.locator('.dropdown > .btn').hover()
     await expect(page.locator('#deleteAllCardsBtn')).toBeVisible()
     await expect(page.locator('#deleteBoardBtn')).toBeHidden()
+})
+
+const openShare = async page => {
+    await page.locator('.dropdown > .btn').hover()
+    await page.locator('#shareBtn').click()
+    await expect(page.locator('#shareDrawer')).toBeVisible()
+}
+const memberRow = (page, email) => page.locator('#shareMemberList .share-member', { hasText: email })
+const invite = async (page, email) => {
+    await page.locator('#inviteEmail').fill(email)
+    await page.locator('#inviteBtn').click()
+}
+
+test('invite gives access', async ({ page, browser }) => {
+    const id = await createSampleBoard(page)
+    await openBoard(page, id)
+    await openShare(page)
+    await invite(page, USERS.editor)
+    await expect(memberRow(page, USERS.editor)).toBeVisible()
+    await expect.poll(async () => (await readBoard(page, id)).memberEmails).toEqual([USERS.owner, USERS.editor])
+
+    const editor = await newPage(browser)
+    await signInAs(editor, USERS.editor)
+    await expect(editor.locator(`#boardList a[href="/b/${id}"]`)).toBeVisible()
+    await editor.locator(`#boardList a[href="/b/${id}"]`).click()
+    await expect(editor.locator('#app')).toBeVisible()
+    await setGroup(editor, 'p_horizon')
+    const cardId = await editor.locator('.card').first().getAttribute('data-record-id')
+    await openCard(editor, cardId)
+    await editor.locator('#cardTitle').fill('Edited by editor')
+    await editor.locator('#cardTitle').dispatchEvent('change')
+    await expect.poll(async () => (await readCards(page, id)).find(c => c.id === cardId).title).toBe('Edited by editor')
+})
+
+test('remove takes access away', async ({ page, browser }) => {
+    const id = await createTestBoard(page, { members: [USERS.owner, USERS.editor] })
+    const editor = await newPage(browser)
+    await signInAs(editor, USERS.editor)
+    await expect(editor.locator(`#boardList a[href="/b/${id}"]`)).toBeVisible()
+
+    await openBoard(page, id)
+    await openShare(page)
+    await memberRow(page, USERS.editor).locator('.share-remove').click()
+    await expect(memberRow(page, USERS.editor)).toHaveCount(0)
+    await expect.poll(async () => (await readBoard(page, id)).memberEmails).toEqual([USERS.owner])
+
+    await editor.reload()
+    await expect(editor.locator('#startScreen')).toBeVisible()
+    await expect(editor.locator('#boardList')).not.toContainText('Loading')
+    await expect(editor.locator(`#boardList a[href="/b/${id}"]`)).toHaveCount(0)
+})
+
+test('invalid and duplicate invites write nothing', async ({ page }) => {
+    const id = await createTestBoard(page, { members: [USERS.owner, USERS.editor] })
+    await openBoard(page, id)
+    await openShare(page)
+    for (const bad of ['bob', 'a@', '@b', 'a@b@c']) {
+        await invite(page, bad)
+        await expect(page.locator('#inviteError')).toHaveText('Enter a valid email address')
+    }
+    await invite(page, '  Shoe-Test-Editor@Example.com ')
+    await expect(page.locator('#inviteError')).toBeHidden()
+    await page.waitForTimeout(1000)
+    expect((await readBoard(page, id)).memberEmails).toEqual([USERS.owner, USERS.editor])
+    await expect(page.locator('#shareMemberList .share-member')).toHaveCount(2)
+})
+
+test('editors see the member list read-only', async ({ page }) => {
+    const id = await createTestBoard(page, { members: [USERS.owner, USERS.editor] })
+    await openBoard(page, id, { as: USERS.editor })
+    await openShare(page)
+    await expect(memberRow(page, USERS.owner)).toContainText('Owner')
+    await expect(memberRow(page, USERS.editor)).toBeVisible()
+    await expect(memberRow(page, USERS.editor)).not.toContainText('Owner')
+    await expect(page.locator('#inviteEmail')).toBeHidden()
+    await expect(page.locator('#inviteBtn')).toBeHidden()
+    await expect(page.locator('#shareDrawer .share-remove')).toHaveCount(0)
 })
