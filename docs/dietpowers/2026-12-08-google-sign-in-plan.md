@@ -260,7 +260,7 @@ Departure: `tests/helpers.js` gains Admin helpers `updateBoardDoc(page, id, fiel
 Departure: `Couldn't open the board: <message>` shows in the loading screen's text; a retry calls `startBoard()` again, which also re-shows `Loading board...` and reloads view settings; when `handleListenerError`'s re-read finds the board still readable, it shows the existing listener-error banner.
 Departure: `board deleted while open shows Board not found`, `missing board shows Board not found` and `unreachable server keeps loading and retries` passed before implementation, because the old subscribe-only path already gave those outcomes; the other three failed as intended.
 
-### - [ ] Task 6: Board name in the toolbar, owner-only Delete board
+### - [x] Task 6: Board name in the toolbar, owner-only Delete board
 
 **Files:** create `public/sharing.js` (method group with name editing here; Share drawer added in Task 7); modify `public/app.js` (attach the method group; hide `#deleteBoardBtn` for non-owners), `public/index.html`, `public/style.css`; create `tests/sharing.spec.js` (name tests here; sharing tests in Task 7).
 
@@ -280,6 +280,9 @@ Departure: `board deleted while open shows Board not found`, `missing board show
 - Command: `npm --prefix tests test -- sharing.spec.js`, then the full suite once.
 
 Additional Task 6 test: `unnamed board shows a date-based fallback name`: `createTestBoard(page, { name: null, createdAt: new Date(2026, 11, 8, 17, 32) })`; the toolbar and the board list show `Untitled - 2026-12-08 17:32`. Fails if `boardDisplayName` is not used.
+
+Departure: `sharing.js` also has `setupBoardNameListeners()`, called from `setupEventListeners`; the name is a `#boardName` button with a hidden `#boardNameInput` beside it. Saving sets `this.board.name` locally before the write so the toolbar does not flash the old name; editing is refused while offline (`canWrite`).
+Departure: added test `escape cancels a board name edit`, for the Escape behavior the plan lists without a test.
 
 ### - [ ] Task 7: Share drawer: members, invite, remove
 

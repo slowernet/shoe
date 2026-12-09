@@ -5,6 +5,7 @@ import { boardMethods } from '/board.js'
 import { cardModalMethods } from '/card-modal.js'
 import { propertyEditorMethods } from '/property-editor.js'
 import { importExportMethods } from '/import-export.js'
+import { sharingMethods } from '/sharing.js'
 
 class KanbanApp {
     constructor() {
@@ -141,6 +142,8 @@ class KanbanApp {
         }
         const { name, ownerEmail, memberEmails, createdAt } = board
         this.board = { name, ownerEmail, memberEmails, createdAt }
+        this.renderBoardName()
+        this.refreshOwnerControls()
         this.schema = Object.entries(board.properties ?? {})
             .map(([id, property]) => ({ id, ...property, visible: !this.hidden.includes(id) }))
             .sort((a, b) => a.order - b.order)
@@ -602,6 +605,7 @@ class KanbanApp {
         this.setupSettingsPanelListeners()
         this.setupCardModalListeners()
         this.setupPropertyEditorListeners()
+        this.setupBoardNameListeners()
         this.updateGroupByDropdown()
     }
 
@@ -688,7 +692,7 @@ class KanbanApp {
     }
 }
 
-Object.assign(KanbanApp.prototype, utilMethods, boardMethods, cardModalMethods, propertyEditorMethods, importExportMethods)
+Object.assign(KanbanApp.prototype, utilMethods, boardMethods, cardModalMethods, propertyEditorMethods, importExportMethods, sharingMethods)
 
 // Initialize app when DOM is ready
 ready(() => {

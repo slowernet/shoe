@@ -137,6 +137,42 @@ body.drag-active::before {
 
 .toolbar-left {
     flex: 1;
+    min-width: 0;
+}
+
+.board-name,
+.board-name-input {
+    font-family: var(--font-family);
+    font-size: 16px;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text);
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    max-width: 100%;
+}
+
+.board-name {
+    cursor: text;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.board-name:hover {
+    background-color: var(--color-bg-secondary);
+}
+
+.board-name-input {
+    width: 360px;
+    background: var(--color-bg);
+}
+
+.board-name-input:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px var(--color-primary-light);
 }
 
 .toolbar-right {
