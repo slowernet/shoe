@@ -18,6 +18,7 @@ test('uses shoe-test on localhost', async ({ page }) => {
 })
 
 test('named database accepted by initializeFirestore', async ({ page }) => {
+    await signInAs(page, USERS.owner)
     const id = await storeCreateBoard(page, titleProperties())
     const board = await readBoard(page, id)
     expect(board.exists).toBe(true)

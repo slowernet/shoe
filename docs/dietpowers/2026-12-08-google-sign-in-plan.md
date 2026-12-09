@@ -197,7 +197,7 @@ Departure: `new board is owned by the creator` passed before implementation, sin
 Departure: `store-sync.spec.js` `listMyBoards returns boards containing the email` first waits for `#boardList` to render, because the start screen's identical in-flight query otherwise shares an older snapshot with the test's query.
 Departure: the board menu test also checks the menu's signed-in email and its `Sign out` item, inside `sign out returns to the sign-in screen`.
 
-### - [ ] Task 4: Security rules on `shoe-test`
+### - [x] Task 4: Security rules on `shoe-test`
 
 **Files:** modify `firestore.rules`, `tests/rules.spec.js`.
 
@@ -220,6 +220,10 @@ Departure: the board menu test also checks the menu's signed-in email and its `S
 - `missing board reads as missing`: as owner, `getDoc` of a fresh valid id resolves with `exists() === false`. Fails if `get` requires an existing document.
 - `create requires the creator as owner and sole member`: as owner, `setDoc` with `ownerEmail: editor` → denied; with `ownerEmail: owner, memberEmails: [owner, editor]` → denied; correct shape → allowed.
 - Command: `npm --prefix tests test -- rules.spec.js`, then the full suite once (it now runs entirely under the new rules).
+
+Departure: the spec's rules compiled and deployed unchanged (no `hasAny` fallback); `BATCH_SIZE` stays 500, since `createBoard writes all cards` (600 cards) and `import stopped partway banner` pass under the card rule's `get()`.
+Departure: `tests/store-setup.spec.js` `named database accepted by initializeFirestore` now signs in first; it created a board through the app's store while signed out, which the new rules deny.
+Departure: `rules.spec.js`'s `codeOf` returns a string the test function resolves to (otherwise `'ok'`), so `missing board reads as missing` can report `exists()`; that test passed before the rules change too, since the interim rules allowed any well-formed `get`.
 
 ### - [ ] Task 5: Opening a board: read first, claim, no access, missing, removed, deleted while open
 
