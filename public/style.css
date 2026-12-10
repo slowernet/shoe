@@ -1489,7 +1489,8 @@ button:where(:has(> .icon)) {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 6px 12px 8px;
+    padding: 4px 12px;
+    line-height: 1.4;
 }
 
 .dropdown-account-label {
