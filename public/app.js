@@ -318,7 +318,7 @@ class KanbanApp {
             signIn().catch(error => this.showSignInError(error))
         }
         qs('#startSignOutBtn').onclick = () => signOut()
-        qs('#backToBoardsBtn').onclick = () => location.assign('/')
+        qsa('#backToBoardsBtn, .back-to-boards-btn, #yourBoardsBtn').forEach(button => { button.onclick = () => location.assign('/') })
     }
 
     async renderBoardList() {

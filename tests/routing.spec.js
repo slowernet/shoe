@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { USERS, signInAs, createTestBoard, deleteBoardDoc, readBoard, trackBoard, cleanupBoards } from './helpers.js'
+import { openBoard } from './board-helpers.js'
 
 const PATTERN = /\/b\/([a-z0-9]{5}(?:-[a-z0-9]{5}){3})$/
 const LOAD_FAILURE = "Couldn't load the app. Check your connection and reload."
@@ -104,4 +105,22 @@ test('a board deleted while open shows Board not found', async ({ page }) => {
     await expect(page.locator('#app')).toBeVisible()
     await deleteBoardDoc(page, id)
     await expect(page.getByText('Board not found')).toBeVisible()
+})
+
+test('Your boards in the menu returns to the board list', async ({ page }) => {
+    const id = await createTestBoard(page, { name: 'Menu return' })
+    await openBoard(page, id)
+    await page.locator('.dropdown > .btn').hover()
+    await page.locator('#yourBoardsBtn').click()
+    await page.waitForURL(url => url.pathname === '/')
+    await expect(page.locator(`#boardList a[href="/b/${id}"]`)).toBeVisible()
+})
+
+test('Board not found offers a way back to the board list', async ({ page }) => {
+    await signInAs(page, USERS.owner)
+    const id = await page.evaluate(async () => (await import('/store.js')).newBoardId())
+    await page.goto(`/b/${id}`)
+    await page.locator('#notFoundScreen').getByRole('button', { name: 'Back to your boards' }).click()
+    await page.waitForURL(url => url.pathname === '/')
+    await expect(page.locator('#startScreen')).toBeVisible()
 })
