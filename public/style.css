@@ -137,6 +137,42 @@ body.drag-active::before {
 
 .toolbar-left {
     flex: 1;
+    min-width: 0;
+}
+
+.board-name,
+.board-name-input {
+    font-family: var(--font-family);
+    font-size: 16px;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text);
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    max-width: 100%;
+}
+
+.board-name {
+    cursor: text;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.board-name:hover {
+    background-color: var(--color-bg-secondary);
+}
+
+.board-name-input {
+    width: 360px;
+    background: var(--color-bg);
+}
+
+.board-name-input:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px var(--color-primary-light);
 }
 
 .toolbar-right {
@@ -280,7 +316,8 @@ body.drag-active::before {
     background-color: var(--color-bg);
     border: 1px solid var(--color-border);
     border-radius: 6px;
-    min-width: 180px;
+    min-width: 220px;
+    max-width: 280px;
     box-shadow: 0 4px 12px var(--color-shadow-md);
     z-index: 100;
     display: none;
@@ -1399,6 +1436,79 @@ button:where(:has(> .icon)) {
     color: var(--color-text-secondary);
 }
 
+.screen-error {
+    font-size: 14px;
+    color: var(--color-danger);
+}
+
+.start-account {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--color-text-secondary);
+}
+
+.board-list {
+    display: flex;
+    flex-direction: column;
+    width: min(480px, 90vw);
+    margin-top: 16px;
+    border-top: 1px solid var(--color-border);
+}
+
+.board-list-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+.board-list-item:hover {
+    background-color: var(--color-bg-secondary);
+}
+
+.board-list-owner {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+}
+
+.board-list-message {
+    padding: 10px 4px;
+    color: var(--color-text-secondary);
+}
+
+.dropdown-account {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: -6px;
+    padding: 6px 12px;
+    line-height: 1.4;
+    background-color: var(--color-bg-secondary);
+}
+
+.dropdown-account-label {
+    font-size: 11px;
+    color: var(--color-text-tertiary);
+}
+
+.dropdown-email {
+    font-size: 13px;
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .load-failure {
     position: fixed;
     top: 16px;
@@ -1431,4 +1541,61 @@ body.offline #boardContainer,
 body.offline .toolbar-right {
     pointer-events: none;
     opacity: 0.6;
+}
+
+/* Share drawer */
+.share-invite {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.share-invite-input {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 10px;
+    font-family: var(--font-family);
+    font-size: 14px;
+    color: var(--color-text);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.share-invite-input:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px var(--color-primary-light);
+}
+
+.share-error {
+    font-size: 13px;
+    color: var(--color-danger);
+    margin-bottom: 8px;
+}
+
+.share-member-list {
+    margin-top: 16px;
+}
+
+.share-member {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.share-member-email {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    color: var(--color-text);
+}
+
+.share-owner {
+    font-size: 12px;
+    color: var(--color-text-secondary);
 }

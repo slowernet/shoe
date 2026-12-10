@@ -1,10 +1,30 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function validId(boardId) { return boardId.matches('^[a-z0-9]{5}(-[a-z0-9]{5}){3}$'); }
+    function email() { return request.auth.token.email.lower(); }
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function isMember(board) { return signedIn() && email() in board.memberEmails; }
+    function isOwner(board) { return signedIn() && board.ownerEmail == email(); }
+    function ownerless(board) { return !('ownerEmail' in board); }
+    function unchanged(fields) { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields); }
+
     match /boards/{boardId} {
-      allow get, create, update, delete: if boardId.matches('^[a-z0-9]{5}(-[a-z0-9]{5}){3}$');
+      allow get: if validId(boardId) && signedIn() && (resource == null || ownerless(resource.data) || isMember(resource.data));
+      allow list: if signedIn() && email() in resource.data.memberEmails;
+      allow create: if validId(boardId) && signedIn()
+        && request.resource.data.ownerEmail == email()
+        && request.resource.data.memberEmails == [email()];
+      allow update: if validId(boardId) && (
+        (isOwner(resource.data) && unchanged(['ownerEmail']) && resource.data.ownerEmail in request.resource.data.memberEmails)
+        || (isMember(resource.data) && unchanged(['ownerEmail', 'memberEmails']))
+        || (signedIn() && ownerless(resource.data)
+            && request.resource.data.ownerEmail == email()
+            && request.resource.data.memberEmails == [email()]));
+      allow delete: if validId(boardId) && isOwner(resource.data);
+
       match /cards/{cardId} {
-        allow read, write: if boardId.matches('^[a-z0-9]{5}(-[a-z0-9]{5}){3}$');
+        allow read, write: if validId(boardId) && isMember(get(/databases/$(database)/documents/boards/$(boardId)).data);
       }
     }
   }

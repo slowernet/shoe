@@ -1,9 +1,11 @@
 import * as store from '/store.js'
-import { utilMethods } from '/utils.js'
+import { currentEmail, onUserChange, signIn, signOut } from '/auth.js'
+import { utilMethods, boardDisplayName, isNetworkError } from '/utils.js'
 import { boardMethods } from '/board.js'
 import { cardModalMethods } from '/card-modal.js'
 import { propertyEditorMethods } from '/property-editor.js'
 import { importExportMethods } from '/import-export.js'
+import { sharingMethods } from '/sharing.js'
 
 class KanbanApp {
     constructor() {
@@ -30,15 +32,27 @@ class KanbanApp {
         this.setupEventListeners()
         this.setupStartScreen()
         this.setupDrawers()
-        this.route()
+        this.showLoading('Loading...')
         window.appStarted = true
         qs('#loadFailure').classList.add('hidden')
+        let firstUser = true
+        onUserChange(user => {
+            if (!firstUser) return location.reload()
+            firstUser = false
+            if (!user) return this.showScreen('signIn')
+            qs('#startEmail').textContent = user.email
+            qs('#menuEmail').textContent = user.email
+            this.route()
+        })
     }
 
     // ===== Routing and screens =====
     route() {
         const match = location.pathname.match(/^\/b\/(.*)$/)
-        if (!match) return this.showScreen('start')
+        if (!match) {
+            this.showScreen('start')
+            return this.renderBoardList()
+        }
         const { id, redirect } = store.normalizeBoardId(decodeURIComponent(match[1]))
         if (redirect) return location.replace(`/b/${redirect}`)
         if (!id) return this.showScreen('notFound')
@@ -47,17 +61,74 @@ class KanbanApp {
     }
 
     showScreen(name) {
-        const screens = { start: '#startScreen', loading: '#loadingScreen', notFound: '#notFoundScreen', board: '#app' }
+        const screens = { signIn: '#signInScreen', start: '#startScreen', loading: '#loadingScreen', notFound: '#notFoundScreen', noAccess: '#noAccessScreen', board: '#app' }
         Object.entries(screens).forEach(([key, selector]) => qs(selector).classList.toggle('hidden', key !== name))
     }
 
-    startBoard() {
+    showLoading(text) {
+        qs('#loadingScreen .screen-text').textContent = text
         this.showScreen('loading')
+    }
+
+    showSignInError(error) {
+        const cancelled = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)
+        const message = qs('#signInError')
+        message.textContent = cancelled ? 'Sign-in was cancelled' : error.code === 'auth/popup-blocked' ? 'Allow pop-ups to sign in' : `Couldn't sign in: ${error.message}`
+        message.classList.remove('hidden')
+    }
+
+    async startBoard() {
+        this.showLoading('Loading board...')
         this.loadViewSettings()
-        window.addEventListener('offline', () => this.setOnline(false))
-        window.addEventListener('online', () => {
-            if (!Object.values(this.latestFromCache).some(Boolean)) this.setOnline(true)
-        })
+        if (!this.connectionListeners) {
+            this.connectionListeners = true
+            window.addEventListener('offline', () => this.setOnline(false))
+            window.addEventListener('online', () => {
+                if (!Object.values(this.latestFromCache).some(Boolean)) this.setOnline(true)
+            })
+        }
+        let result
+        try {
+            result = await store.getBoard(this.boardId)
+        } catch (error) {
+            if (error.code === 'permission-denied') return this.showScreen('noAccess')
+            console.error(error)
+            if (!isNetworkError(error)) return this.showLoading(`Couldn't open the board: ${error.message}`)
+            this.setOnline(false)
+            return this.scheduleBoardRetry()
+        }
+        if (!result.exists) return this.showScreen('notFound')
+        if ('ownerEmail' in result.data) return this.subscribeBoard()
+        if (!confirm('Claim this board? Only you will have access until you invite others.')) return location.assign('/')
+        try {
+            await store.claimBoard(this.boardId, currentEmail())
+        } catch (error) {
+            if (error.code === 'permission-denied') return this.showScreen('noAccess')
+            return this.showLoading(`Couldn't open the board: ${error.message}`)
+        }
+        this.subscribeBoard()
+        this.showBanner('You now own this board', 5000)
+    }
+
+    handleSignOut() {
+        this.unsubscribe?.()
+        signOut()
+    }
+
+    scheduleBoardRetry() {
+        if (this.boardRetry) return
+        const retry = () => {
+            clearTimeout(timer)
+            window.removeEventListener('online', retry)
+            this.boardRetry = false
+            this.startBoard()
+        }
+        const timer = setTimeout(retry, 5000)
+        window.addEventListener('online', retry)
+        this.boardRetry = true
+    }
+
+    subscribeBoard() {
         this.unsubscribe = store.subscribe(this.boardId, {
             onBoard: p => this.applyRemoteBoard(p),
             onCards: c => this.applyRemoteCards(c),
@@ -67,9 +138,21 @@ class KanbanApp {
     }
 
     // ===== Snapshots and connection state =====
-    applyRemoteBoard(properties) {
-        if (properties === null) return this.showScreen('notFound')
-        this.schema = Object.entries(properties)
+    applyRemoteBoard(board) {
+        if (board === null) {
+            this.boardMissing = true
+            return this.showScreen('notFound')
+        }
+        if (!board.memberEmails?.includes(currentEmail())) {
+            this.unsubscribe?.()
+            return this.showScreen('noAccess')
+        }
+        const { name, ownerEmail, memberEmails, createdAt } = board
+        this.board = { name, ownerEmail, memberEmails, createdAt }
+        this.renderBoardName()
+        this.refreshOwnerControls()
+        this.renderShareDrawer()
+        this.schema = Object.entries(board.properties ?? {})
             .map(([id, property]) => ({ id, ...property, visible: !this.hidden.includes(id) }))
             .sort((a, b) => a.order - b.order)
         if (this.viewState.groupBy && !this.getProperty(this.viewState.groupBy)) this.viewState.groupBy = null
@@ -108,8 +191,21 @@ class KanbanApp {
         }
     }
 
-    handleListenerError(error) {
+    async handleListenerError(error) {
+        if (this.boardMissing) return
         console.error(error)
+        if (error.code === 'permission-denied') {
+            this.unsubscribe?.()
+            try {
+                const { exists } = await store.getBoard(this.boardId)
+                if (!exists) {
+                    this.boardMissing = true
+                    return this.showScreen('notFound')
+                }
+            } catch (readError) {
+                if (readError.code === 'permission-denied') return this.showScreen('noAccess')
+            }
+        }
         this.listenerFailed = true
         this.listenerMessage = `Can't reach the board: ${error.message}. Reload to try again.`
         this.showBanner(this.listenerMessage, 0, 'listener')
@@ -223,6 +319,32 @@ class KanbanApp {
         const legacyBtn = qs('#downloadOldBoardBtn')
         legacyBtn.classList.toggle('hidden', !localStorage.getItem('kanban_schema') && !localStorage.getItem('kanban_records'))
         legacyBtn.onclick = () => this.downloadLegacyBoard()
+
+        qs('#signInBtn').onclick = () => {
+            qs('#signInError').classList.add('hidden')
+            signIn().catch(error => this.showSignInError(error))
+        }
+        qs('#startSignOutBtn').onclick = () => this.handleSignOut()
+        qsa('#backToBoardsBtn, .back-to-boards-btn, #yourBoardsBtn').forEach(button => { button.onclick = () => location.assign('/') })
+    }
+
+    async renderBoardList() {
+        const list = qs('#boardList')
+        const email = currentEmail()
+        const message = text => list.replaceChildren(el('p', { class: 'board-list-message', text }))
+        let boards
+        try {
+            boards = await store.listMyBoards(email)
+        } catch (error) {
+            if (error.code !== 'permission-denied') return message(`Couldn't load your boards: ${error.message}`)
+            boards = []
+        }
+        if (!boards.length) return message('No boards yet')
+        const time = board => board.createdAt?.getTime() ?? 0
+        list.replaceChildren(...boards.sort((a, b) => time(b) - time(a)).map(board => el('a', { class: 'board-list-item', href: `/b/${board.id}` },
+            el('span', { class: 'board-list-name', text: boardDisplayName(board) }),
+            board.ownerEmail === email ? null : el('span', { class: 'board-list-owner', text: board.ownerEmail })
+        )))
     }
 
     createNewBoard(syncButtons) {
@@ -240,7 +362,7 @@ class KanbanApp {
             finish()
             alert("Couldn't create the board: no connection.")
         }, 10000)
-        store.createBoard({ [title.id]: this.toStoredProperty(title, 0) }).then(boardId => {
+        store.createBoard({ [title.id]: this.toStoredProperty(title, 0) }, [], currentEmail()).then(boardId => {
             if (settled) return
             clearTimeout(timer)
             location.assign(`/b/${boardId}`)
@@ -325,6 +447,7 @@ class KanbanApp {
         } else {
             htmlElement.removeAttribute('data-theme')
         }
+        qs('#themeToggleBtn').textContent = this.theme === 'dark' ? 'Light mode' : 'Dark mode'
     }
 
     toggleTheme() {
@@ -351,7 +474,8 @@ class KanbanApp {
             '#settingsDrawer': '#closeSettingsBtn',
             '#propertyEditorDrawer': '#closePropertyEditorBtn',
             '#propertyNameDrawer': '#closePropertyNameBtn',
-            '#importDrawer': '#closeImportBtn'
+            '#importDrawer': '#closeImportBtn',
+            '#shareDrawer': '#closeShareBtn'
         }
         Object.entries(closeButtons).forEach(([drawer, button]) => { qs(button).onclick = () => this.closeDrawer(drawer) })
         qs('#drawerOverlay').onclick = () => this.closeTopDrawer()
@@ -491,6 +615,8 @@ class KanbanApp {
         this.setupSettingsPanelListeners()
         this.setupCardModalListeners()
         this.setupPropertyEditorListeners()
+        this.setupBoardNameListeners()
+        this.setupShareListeners()
         this.updateGroupByDropdown()
     }
 
@@ -530,6 +656,8 @@ class KanbanApp {
         qs('#themeToggleBtn').onclick = () => {
             this.toggleTheme()
         }
+
+        qs('#signOutBtn').onclick = () => this.handleSignOut()
 
         qs('#deleteAllCardsBtn').onclick = () => {
             if (this.records.length === 0) {
@@ -575,7 +703,7 @@ class KanbanApp {
     }
 }
 
-Object.assign(KanbanApp.prototype, utilMethods, boardMethods, cardModalMethods, propertyEditorMethods, importExportMethods)
+Object.assign(KanbanApp.prototype, utilMethods, boardMethods, cardModalMethods, propertyEditorMethods, importExportMethods, sharingMethods)
 
 // Initialize app when DOM is ready
 ready(() => {

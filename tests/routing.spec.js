@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { createTestBoard, deleteBoardDoc, readBoard, trackBoard, cleanupBoards } from './helpers.js'
+import { USERS, signInAs, createTestBoard, deleteBoardDoc, readBoard, trackBoard, cleanupBoards } from './helpers.js'
+import { openBoard } from './board-helpers.js'
 
 const PATTERN = /\/b\/([a-z0-9]{5}(?:-[a-z0-9]{5}){3})$/
 const LOAD_FAILURE = "Couldn't load the app. Check your connection and reload."
@@ -8,7 +9,7 @@ const LOAD_FAILURE = "Couldn't load the app. Check your connection and reload."
 test.afterEach(async ({ page }) => { await cleanupBoards(page) })
 
 test('start screen creates a board', async ({ page }) => {
-    await page.goto('/')
+    await signInAs(page, USERS.owner)
     await page.getByRole('button', { name: 'New board' }).click()
     await page.waitForURL(PATTERN)
     const id = page.url().match(PATTERN)[1]
@@ -20,6 +21,7 @@ test('start screen creates a board', async ({ page }) => {
 })
 
 test('non-canonical link redirects', async ({ page }) => {
+    await signInAs(page, USERS.owner)
     await page.goto('/b/K3X9Q2M7P0A8W5R1T6ZC')
     await page.waitForURL('**/b/k3x9q-2m7p0-a8w5r-1t6zc')
     await page.goto('/b/abc')
@@ -27,7 +29,7 @@ test('non-canonical link redirects', async ({ page }) => {
 })
 
 test('legacy board download', async ({ page }) => {
-    await page.goto('/')
+    await signInAs(page, USERS.owner)
     await expect(page.getByRole('button', { name: 'Download old board' })).toBeHidden()
 
     const sample = JSON.parse(readFileSync(new URL('./fixtures/roadmap.json', import.meta.url)))
@@ -64,7 +66,7 @@ test('SDK hang message', async ({ page }) => {
 })
 
 test('new board offline', async ({ page, context }) => {
-    await page.goto('/')
+    await signInAs(page, USERS.owner)
     const button = page.getByRole('button', { name: 'New board' })
     await expect(button).toBeEnabled()
     await context.setOffline(true)
@@ -76,7 +78,7 @@ test('new board offline', async ({ page, context }) => {
 test('no load failure message when the app loads', async ({ page }) => {
     await page.clock.install()
     await page.goto('/')
-    await expect(page.getByRole('button', { name: 'New board' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
     await page.clock.fastForward(11000)
     await expect(page.getByText(LOAD_FAILURE)).toBeHidden()
 })
@@ -90,17 +92,35 @@ test('pages and assets are served with Cache-Control: no-cache', async ({ reques
 })
 
 test('a board that does not exist shows Board not found', async ({ page }) => {
-    await page.goto('/')
+    await signInAs(page, USERS.owner)
     const id = await page.evaluate(async () => (await import('/store.js')).newBoardId())
     await page.goto(`/b/${id}`)
     await expect(page.getByText('Board not found')).toBeVisible()
 })
 
 test('a board deleted while open shows Board not found', async ({ page }) => {
-    await page.goto('/')
+    await signInAs(page, USERS.owner)
     const id = await createTestBoard(page)
     await page.goto(`/b/${id}`)
     await expect(page.locator('#app')).toBeVisible()
     await deleteBoardDoc(page, id)
     await expect(page.getByText('Board not found')).toBeVisible()
+})
+
+test('Your boards in the menu returns to the board list', async ({ page }) => {
+    const id = await createTestBoard(page, { name: 'Menu return' })
+    await openBoard(page, id)
+    await page.locator('.dropdown > .btn').hover()
+    await page.locator('#yourBoardsBtn').click()
+    await page.waitForURL(url => url.pathname === '/')
+    await expect(page.locator(`#boardList a[href="/b/${id}"]`)).toBeVisible()
+})
+
+test('Board not found offers a way back to the board list', async ({ page }) => {
+    await signInAs(page, USERS.owner)
+    const id = await page.evaluate(async () => (await import('/store.js')).newBoardId())
+    await page.goto(`/b/${id}`)
+    await page.locator('#notFoundScreen').getByRole('button', { name: 'Back to your boards' }).click()
+    await page.waitForURL(url => url.pathname === '/')
+    await expect(page.locator('#startScreen')).toBeVisible()
 })

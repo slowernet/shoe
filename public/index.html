@@ -27,10 +27,24 @@
 		<script defer src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
 	</head>
 	<body>
+		<div id="signInScreen" class="screen hidden">
+			<h1 class="screen-title">Kanban board</h1>
+			<button id="signInBtn" class="btn btn-primary">Sign in with Google</button>
+			<p id="signInError" class="screen-error hidden" role="alert"></p>
+		</div>
 		<div id="startScreen" class="screen hidden">
+			<div class="start-account">
+				<span id="startEmail" class="start-email"></span>
+				<button id="startSignOutBtn" class="btn btn-small">Sign out</button>
+			</div>
 			<h1 class="screen-title">Kanban board</h1>
 			<button id="newBoardBtn" class="btn btn-primary">New board</button>
 			<button id="downloadOldBoardBtn" class="btn hidden">Download old board</button>
+			<div id="boardList" class="board-list"></div>
+		</div>
+		<div id="noAccessScreen" class="screen hidden">
+			<p class="screen-text">You don't have access to this board</p>
+			<button id="backToBoardsBtn" class="btn btn-primary">Back to your boards</button>
 		</div>
 		<div id="loadingScreen" class="screen hidden">
 			<p class="screen-text">Loading board...</p>
@@ -38,6 +52,7 @@
 		<div id="notFoundScreen" class="screen hidden">
 			<p class="screen-text">Board not found</p>
 			<button class="btn btn-primary new-board-btn">New board</button>
+			<button class="btn back-to-boards-btn">Back to your boards</button>
 		</div>
 		<div id="banner" class="banner hidden" role="status"></div>
 		<div id="loadFailure" class="load-failure hidden">Couldn't load the app. Check your connection and reload.</div>
@@ -46,6 +61,8 @@
 			<!-- Top Toolbar -->
 			<header class="toolbar">
 				<div class="toolbar-left">
+					<button id="boardName" class="board-name" title="Rename board"></button>
+					<input id="boardNameInput" class="board-name-input hidden" type="text" aria-label="Board name">
 				</div>
 				<div class="toolbar-right">
 					<select id="groupBySelect" class="group-by-select">
@@ -57,15 +74,18 @@
 					<div class="dropdown">
 						<button class="btn" data-icon="ellipsis" aria-label="More actions"></button>
 						<div class="dropdown-menu">
-							<button id="copyLinkBtn" class="dropdown-item">
-								Copy link
-							</button>
-							<div class="dropdown-divider"></div>
 							<button id="settingsBtn" class="dropdown-item">
 								Property visibility...
 							</button>
 							<button id="addPropertyBtn" class="dropdown-item">
 								Add a property...
+							</button>
+							<div class="dropdown-divider"></div>
+							<button id="shareBtn" class="dropdown-item">
+								Share board...
+							</button>
+							<button id="copyLinkBtn" class="dropdown-item">
+								Copy link
 							</button>
 							<div class="dropdown-divider"></div>
 							<button id="exportBtn" class="dropdown-item">
@@ -82,8 +102,18 @@
 								Delete board...
 							</button>
 							<div class="dropdown-divider"></div>
+							<div class="dropdown-account">
+								<span class="dropdown-account-label">Signed in as</span>
+								<span id="menuEmail" class="dropdown-email"></span>
+							</div>
+							<button id="yourBoardsBtn" class="dropdown-item">
+								Your boards
+							</button>
 							<button id="themeToggleBtn" class="dropdown-item">
-								Toggle Dark Mode
+								Dark mode
+							</button>
+							<button id="signOutBtn" class="dropdown-item">
+								Sign out
 							</button>
 						</div>
 					</div>
@@ -127,6 +157,21 @@
 							rows="4"
 						></textarea>
 					</div>
+				</div>
+			</div>
+
+			<div id="shareDrawer" class="drawer drawer-right hidden">
+				<div class="drawer-header">
+					<h2>Share</h2>
+					<button id="closeShareBtn" class="close-btn" data-icon="x" data-icon-size="20" aria-label="Close"></button>
+				</div>
+				<div class="drawer-body">
+					<div id="shareInvite" class="share-invite">
+						<input id="inviteEmail" class="share-invite-input" type="text" inputmode="email" autocomplete="off" placeholder="Email address" aria-label="Email address">
+						<button id="inviteBtn" class="btn btn-primary">Invite</button>
+					</div>
+					<p id="inviteError" class="share-error hidden">Enter a valid email address</p>
+					<div id="shareMemberList" class="share-member-list"></div>
 				</div>
 			</div>
 
