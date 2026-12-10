@@ -6,7 +6,7 @@ A small Kanban board for planning, in plain HTML, CSS and JavaScript. Cards have
 
 - Sign in with Google. The start screen lists your boards, newest first, with the owner shown for boards shared with you.
 - Click **New board**. You own it, and it gets a link like `/b/k3x9q-2m7p0-a8w5r-1t6zc` and a default name like `Untitled - 2026-12-08 17:32`. Click the name in the toolbar to rename it.
-- Share a board from the toolbar menu with **Share...**: the owner invites people by email address and can remove them. Invited people can edit everything except who has access; only the owner can delete the board.
+- Share a board from the toolbar menu with **Share board...**: the owner invites people by email address and can remove them. Invited people can edit everything except who has access; only the owner can delete the board.
 - Anyone without access who opens a board's link sees "You don't have access to this board". A board created before sign-in existed (it has no owner) belongs to the first person who opens it.
 - Group the board by any select, multi-select, number or checkbox property. Grouping, hidden properties and dark mode are per person and stay in your browser.
 - Export a board to JSON, or import one, from the toolbar menu.

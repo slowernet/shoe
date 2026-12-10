@@ -74,11 +74,18 @@
 					<div class="dropdown">
 						<button class="btn" data-icon="ellipsis" aria-label="More actions"></button>
 						<div class="dropdown-menu">
+							<button id="settingsBtn" class="dropdown-item">
+								Property visibility...
+							</button>
 							<button id="addPropertyBtn" class="dropdown-item">
 								Add a property...
 							</button>
-							<button id="settingsBtn" class="dropdown-item">
-								Property visibility...
+							<div class="dropdown-divider"></div>
+							<button id="shareBtn" class="dropdown-item">
+								Share board...
+							</button>
+							<button id="copyLinkBtn" class="dropdown-item">
+								Copy link
 							</button>
 							<div class="dropdown-divider"></div>
 							<button id="exportBtn" class="dropdown-item">
@@ -95,22 +102,15 @@
 								Delete board...
 							</button>
 							<div class="dropdown-divider"></div>
-							<button id="themeToggleBtn" class="dropdown-item">
-								Dark mode
-							</button>
-							<button id="shareBtn" class="dropdown-item">
-								Share...
-							</button>
-							<button id="copyLinkBtn" class="dropdown-item">
-								Copy link
-							</button>
-							<div class="dropdown-divider"></div>
 							<div class="dropdown-account">
 								<span class="dropdown-account-label">Signed in as</span>
 								<span id="menuEmail" class="dropdown-email"></span>
 							</div>
 							<button id="yourBoardsBtn" class="dropdown-item">
 								Your boards
+							</button>
+							<button id="themeToggleBtn" class="dropdown-item">
+								Dark mode
 							</button>
 							<button id="signOutBtn" class="dropdown-item">
 								Sign out
