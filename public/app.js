@@ -440,6 +440,7 @@ class KanbanApp {
         } else {
             htmlElement.removeAttribute('data-theme')
         }
+        qs('#themeToggleBtn').textContent = this.theme === 'dark' ? 'Light mode' : 'Dark mode'
     }
 
     toggleTheme() {
