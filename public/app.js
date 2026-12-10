@@ -1,6 +1,6 @@
 import * as store from '/store.js'
 import { currentEmail, onUserChange, signIn, signOut } from '/auth.js'
-import { utilMethods, boardDisplayName } from '/utils.js'
+import { utilMethods, boardDisplayName, isNetworkError } from '/utils.js'
 import { boardMethods } from '/board.js'
 import { cardModalMethods } from '/card-modal.js'
 import { propertyEditorMethods } from '/property-editor.js'
@@ -93,11 +93,13 @@ class KanbanApp {
         } catch (error) {
             if (error.code === 'permission-denied') return this.showScreen('noAccess')
             console.error(error)
+            if (!isNetworkError(error)) return this.showLoading(`Couldn't open the board: ${error.message}`)
             this.setOnline(false)
             return this.scheduleBoardRetry()
         }
         if (!result.exists) return this.showScreen('notFound')
         if ('ownerEmail' in result.data) return this.subscribeBoard()
+        if (!confirm('Claim this board? Only you will have access until you invite others.')) return location.assign('/')
         try {
             await store.claimBoard(this.boardId, currentEmail())
         } catch (error) {
@@ -106,6 +108,11 @@ class KanbanApp {
         }
         this.subscribeBoard()
         this.showBanner('You now own this board', 5000)
+    }
+
+    handleSignOut() {
+        this.unsubscribe?.()
+        signOut()
     }
 
     scheduleBoardRetry() {
@@ -317,7 +324,7 @@ class KanbanApp {
             qs('#signInError').classList.add('hidden')
             signIn().catch(error => this.showSignInError(error))
         }
-        qs('#startSignOutBtn').onclick = () => signOut()
+        qs('#startSignOutBtn').onclick = () => this.handleSignOut()
         qsa('#backToBoardsBtn, .back-to-boards-btn, #yourBoardsBtn').forEach(button => { button.onclick = () => location.assign('/') })
     }
 
@@ -650,7 +657,7 @@ class KanbanApp {
             this.toggleTheme()
         }
 
-        qs('#signOutBtn').onclick = () => signOut()
+        qs('#signOutBtn').onclick = () => this.handleSignOut()
 
         qs('#deleteAllCardsBtn').onclick = () => {
             if (this.records.length === 0) {

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { USERS, createTestBoard, readBoard, readCards, cleanupBoards, closeContexts, newPage, signInAs } from './helpers.js'
+import { USERS, createTestBoard, readBoard, readCards, updateBoardDoc, cleanupBoards, closeContexts, newPage, signInAs } from './helpers.js'
 import { openBoard, openCard, createSampleBoard, setGroup } from './board-helpers.js'
 
 const row = (page, id) => page.locator(`#boardList a[href="/b/${id}"]`)
@@ -131,7 +131,7 @@ test('invalid and duplicate invites write nothing', async ({ page }) => {
     const id = await createTestBoard(page, { members: [USERS.owner, USERS.editor] })
     await openBoard(page, id)
     await openShare(page)
-    for (const bad of ['bob', 'a@', '@b', 'a@b@c']) {
+    for (const bad of ['bob', 'a@', '@b', 'a@b@c', 'alice @example.com', 'a@b', 'alice@example.com bob']) {
         await invite(page, bad)
         await expect(page.locator('#inviteError')).toHaveText('Enter a valid email address')
     }
@@ -140,6 +140,31 @@ test('invalid and duplicate invites write nothing', async ({ page }) => {
     await page.waitForTimeout(1000)
     expect((await readBoard(page, id)).memberEmails).toEqual([USERS.owner, USERS.editor])
     await expect(page.locator('#shareMemberList .share-member')).toHaveCount(2)
+})
+
+// Simulates a second tab: the app's member list is stale when the owner invites or removes
+const makeStale = (page, memberEmails) => page.evaluate(memberEmails => { window.app.board = { ...window.app.board, memberEmails } }, memberEmails)
+
+test('inviting from a stale member list keeps members added elsewhere', async ({ page }) => {
+    const id = await createTestBoard(page)
+    await openBoard(page, id)
+    await updateBoardDoc(page, id, { memberEmails: [USERS.owner, USERS.editor] })
+    await expect.poll(() => page.evaluate(() => window.app.board.memberEmails.length)).toBe(2)
+    await makeStale(page, [USERS.owner])
+    await openShare(page)
+    await invite(page, USERS.outsider)
+    await expect.poll(async () => (await readBoard(page, id)).memberEmails).toEqual([USERS.owner, USERS.editor, USERS.outsider])
+})
+
+test('removing from a stale member list does not restore members removed elsewhere', async ({ page }) => {
+    const id = await createTestBoard(page, { members: [USERS.owner, USERS.editor, USERS.outsider] })
+    await openBoard(page, id)
+    await openShare(page)
+    await updateBoardDoc(page, id, { memberEmails: [USERS.owner, USERS.editor] })
+    await expect.poll(() => page.evaluate(() => window.app.board.memberEmails.length)).toBe(2)
+    await makeStale(page, [USERS.owner, USERS.editor, USERS.outsider])
+    await page.evaluate(editor => window.app.removeMember(editor), USERS.editor)
+    await expect.poll(async () => (await readBoard(page, id)).memberEmails).toEqual([USERS.owner])
 })
 
 test('editors see the member list read-only', async ({ page }) => {

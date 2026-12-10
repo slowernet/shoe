@@ -61,19 +61,18 @@ export const sharingMethods = {
 
     invite(rawEmail) {
         const email = rawEmail.trim().toLowerCase()
-        const valid = /^[^@]+@[^@]+$/.test(email)
+        const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
         qs('#inviteError').classList.toggle('hidden', valid)
         if (!valid) return
         qs('#inviteEmail').value = ''
-        const { memberEmails } = this.board
-        if (memberEmails.includes(email)) return
-        this.write(() => store.updateBoard(this.boardId, { memberEmails: [...memberEmails, email] }))
+        if (this.board.memberEmails.includes(email)) return
+        this.write(() => store.updateBoard(this.boardId, { memberEmails: store.arrayUnion(email) }))
     },
 
     removeMember(email) {
-        const { ownerEmail, memberEmails } = this.board
+        const { ownerEmail } = this.board
         if (ownerEmail !== currentEmail() || email === ownerEmail) return
-        this.write(() => store.updateBoard(this.boardId, { memberEmails: memberEmails.filter(e => e !== email) }))
+        this.write(() => store.updateBoard(this.boardId, { memberEmails: store.arrayRemove(email) }))
     },
 
     setupShareListeners() {

@@ -3,6 +3,7 @@ import { USERS, signInAs, createTestBoard, readBoard, updateBoardDoc, deleteBoar
 import { createSampleBoard, openBoard } from './board-helpers.js'
 
 const NO_ACCESS = "You don't have access to this board"
+const CLAIM_PROMPT = 'Claim this board? Only you will have access until you invite others.'
 
 test.afterEach(async ({ page }) => {
     await closeContexts()
@@ -21,8 +22,11 @@ test('non-member sees no access', async ({ page }) => {
 
 test('opening an ownerless board claims it', async ({ page, browser }) => {
     const id = await createTestBoard(page, { owner: null })
+    let prompt
+    page.once('dialog', dialog => { prompt = dialog.message(); dialog.accept() })
     await signInAs(page, USERS.owner, `/b/${id}`)
     await expect(page.locator('#banner')).toHaveText('You now own this board')
+    expect(prompt).toBe(CLAIM_PROMPT)
     await expect(page.locator('#app')).toBeVisible()
     const board = await readBoard(page, id)
     expect(board).toMatchObject({ ownerEmail: USERS.owner, memberEmails: [USERS.owner] })
@@ -58,6 +62,24 @@ test('missing board shows Board not found', async ({ page }) => {
     await page.goto(`/b/${id}`)
     await expect(page.getByText('Board not found')).toBeVisible()
     await expect(page.getByText(NO_ACCESS)).toBeHidden()
+})
+
+test('declining the claim leaves the board ownerless and returns to the list', async ({ page }) => {
+    const id = await createTestBoard(page, { owner: null })
+    page.once('dialog', dialog => dialog.dismiss())
+    await signInAs(page, USERS.owner, `/b/${id}`)
+    await page.waitForURL(url => url.pathname === '/')
+    await expect(page.locator('#startScreen')).toBeVisible()
+    expect(await readBoard(page, id)).not.toHaveProperty('ownerEmail')
+})
+
+test('only network errors retry the board read', async ({ page }) => {
+    await page.goto('/')
+    const results = await page.evaluate(async () => {
+        const { isNetworkError } = await import('/utils.js')
+        return ['unavailable', 'deadline-exceeded', 'unauthenticated', 'resource-exhausted', 'failed-precondition', undefined].map(code => isNetworkError({ code }))
+    })
+    expect(results).toEqual([true, true, false, false, false, false])
 })
 
 test('unreachable server keeps loading and retries', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { USERS, signedInClient, createTestBoard, trackBoard, cleanupBoards } from './helpers.js'
+import { USERS, signedInClient, createTestBoard, updateBoardDoc, trackBoard, cleanupBoards } from './helpers.js'
 
 // These run against the rules deployed to shoe-test: deploy firestore.rules (firebase deploy --only firestore:shoe-test --project shoe-slowernet) before relying on them
 
@@ -94,4 +94,32 @@ test('create requires the creator as owner and sole member', async ({ page }) =>
     expect(await codeOf(page, create, { id: ids[0], data: { ownerEmail: USERS.editor, memberEmails: [USERS.editor] } })).toBe('permission-denied')
     expect(await codeOf(page, create, { id: ids[1], data: { ownerEmail: USERS.owner, memberEmails: [USERS.owner, USERS.editor] } })).toBe('permission-denied')
     expect(await codeOf(page, create, { id: ids[2], data: { ownerEmail: USERS.owner, memberEmails: [USERS.owner] } })).toBe('ok')
+})
+
+test('owner cannot hand over ownership', async ({ page }) => {
+    const id = await createTestBoard(page, { members: [USERS.owner, USERS.editor] })
+    await signedInClient(page, USERS.owner)
+    expect(await codeOf(page, update, { id, data: { ownerEmail: USERS.editor } })).toBe('permission-denied')
+})
+
+test('an owned board cannot be claimed', async ({ page }) => {
+    const id = await createTestBoard(page)
+    await signedInClient(page, USERS.outsider)
+    expect(await codeOf(page, update, { id, data: { ownerEmail: USERS.outsider, memberEmails: [USERS.outsider] } })).toBe('permission-denied')
+})
+
+test('listing boards for someone else is denied', async ({ page }) => {
+    await createTestBoard(page)
+    await signedInClient(page, USERS.outsider)
+    expect(await codeOf(page, (fs, db, email) => fs.getDocs(fs.query(fs.collection(db, 'boards'), fs.where('memberEmails', 'array-contains', email))), USERS.owner)).toBe('permission-denied')
+})
+
+test('a removed member loses card access', async ({ page }) => {
+    const id = await createTestBoard(page, { members: [USERS.owner, USERS.editor], cards: [{ id: 'c1', p_title: 'x' }] })
+    await signedInClient(page, USERS.editor)
+    const writeCard = (fs, db, id) => fs.setDoc(fs.doc(db, 'boards', id, 'cards', 'c2'), { p_title: 'y' })
+    expect(await codeOf(page, writeCard, id)).toBe('ok')
+    await updateBoardDoc(page, id, { memberEmails: [USERS.owner] })
+    expect(await codeOf(page, writeCard, id)).toBe('permission-denied')
+    expect(await codeOf(page, (fs, db, id) => fs.getDocs(fs.collection(db, 'boards', id, 'cards')), id)).toBe('permission-denied')
 })

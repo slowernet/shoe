@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'
-import { initializeFirestore, doc, collection, query, where, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, onSnapshot, serverTimestamp, deleteField } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js'
+import { initializeFirestore, doc, collection, query, where, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, onSnapshot, serverTimestamp, deleteField, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js'
 import config from '/firebase-config.js'
 import { defaultBoardName } from '/utils.js'
 
@@ -38,7 +38,7 @@ export async function createBoard(properties, cards = [], ownerEmail) {
     return boardId
 }
 
-export { deleteField }
+export { deleteField, arrayUnion, arrayRemove }
 
 const boardRef = boardId => doc(db, 'boards', boardId)
 const cardRef = (boardId, cardId) => doc(db, 'boards', boardId, 'cards', cardId)

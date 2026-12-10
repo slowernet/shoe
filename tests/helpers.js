@@ -44,10 +44,12 @@ export const trackBoard = id => { tracked.push(id) }
 
 export const testToken = async email => {
     const uid = 'test-' + email.split('@')[0].replace(/[^a-z0-9-]/g, '-')
+    const emailVerified = email !== USERS.unverified
     try {
-        await adminAuth.createUser({ uid, email, emailVerified: email !== USERS.unverified })
+        await adminAuth.createUser({ uid, email, emailVerified })
     } catch (error) {
         if (!['auth/uid-already-exists', 'auth/email-already-exists'].includes(error.code)) throw error
+        await adminAuth.updateUser(uid, { email, emailVerified })
     }
     return adminAuth.createCustomToken(uid)
 }

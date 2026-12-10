@@ -2,6 +2,8 @@ const pad = n => String(n).padStart(2, '0')
 
 export const defaultBoardName = date => `Untitled - ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 
+export const isNetworkError = error => ['unavailable', 'deadline-exceeded'].includes(error?.code)
+
 export const boardDisplayName = board => board.name || (board.createdAt ? defaultBoardName(board.createdAt) : 'Untitled')
 
 export function deepEqual(a, b) {
