@@ -1,37 +1,40 @@
 # Agent instructions
 
-A single-page Kanban board in plain HTML, CSS and JavaScript. Cards are records with user-defined properties, grouped into columns by one property. Boards live in Firestore (project `shoe-slowernet`; database `shoe-test` on localhost, `shoe-prod` elsewhere) and are shared by link at `/b/<id>`. No build step and no package.json for the app; Playwright tests live in `tests/` with their own `package.json`.
+A single-page Kanban board in plain HTML, CSS and JavaScript. Cards are records with user-defined properties, grouped into columns by one property. Boards live in Firestore (project `shoe-slowernet`; database `shoe-test` on localhost, `shoe-prod` elsewhere) and open at `/b/<id>`. People sign in with Google (Firebase Authentication); a board is private to its owner and the email addresses the owner invites. No build step and no package.json for the app; Playwright tests live in `tests/` with their own `package.json`.
 
 ## Project layout
 
 | File | Contents |
 |---|---|
 | `public/` | Everything Firebase Hosting serves; nothing outside it is deployed |
-| `public/index.html` | Markup for the screens, toolbar, settings panel and modals. An inline script in `<head>` defines the DOM helpers `qs`, `qsa`, `ready` and `el` |
-| `public/app.js` | ES module with the `KanbanApp` class: start-up, routing and screens, snapshots, `write()`, banners, online state, view settings, theme, settings panel, event wiring. Attaches the method groups below with `Object.assign(KanbanApp.prototype, ...)` |
+| `public/index.html` | Markup for the screens (sign-in, start, loading, not found, no access, board), toolbar menu and drawers. An inline script in `<head>` defines the DOM helpers `qs`, `qsa`, `ready` and `el` |
+| `public/app.js` | ES module with the `KanbanApp` class: start-up, routing and screens, snapshots, `write()`, banners, online state, view settings, theme, drawers (`setupDrawers`, one right drawer at a time), the property visibility drawer, event wiring. Attaches the method groups below with `Object.assign(KanbanApp.prototype, ...)` |
 | `public/board.js` | `boardMethods`: columns, board rendering, cards, pills, drag and drop |
-| `public/card-modal.js` | `cardModalMethods`: opening, refreshing and closing the card modal, property fields |
+| `public/card-modal.js` | `cardModalMethods`: opening, refreshing and closing the card drawer, property fields |
+| `public/sharing.js` | `sharingMethods`: board name in the toolbar, owner-only controls, Share drawer (invite and remove members) |
 | `public/property-editor.js` | `propertyEditorMethods`: property editor, options, `applyOptionChanges`, `convertPropertyType`, `saveProperty`, add and delete property |
 | `public/import-export.js` | `importExportMethods`: validate, normalize and coerce imports, export, legacy download, file drop; `LEGACY_KEYS` |
 | `public/utils.js` | Plain helpers (dates, colours, `deepEqual`, `downloadJSON`, IDs) and `utilMethods` exposing them on the app |
-| `public/store.js` | ES module; the only code that talks to Firestore (Firebase JS SDK 13.4.0 from gstatic): board IDs, subscriptions, writes |
+| `public/store.js` | ES module; the only code that talks to Firestore (Firebase JS SDK 13.4.0 from gstatic): board IDs, board list, claim, subscriptions, writes |
+| `public/auth.js` | ES module; the only code that talks to Firebase Auth: Google popup sign-in, sign-out, `onUserChange`, `currentEmail()` (lowercased) |
 | `public/firebase-config.js` | Public Firebase web config (not secret) |
 | `public/icons.js` | Lucide icon path data and `icon(name, size)`. Elements with `data-icon="name"` get their icon on page load |
 | `public/style.css` | All styles. Colors and spacing come from CSS variables in `:root`, overridden under `[data-theme="dark"]` |
-| `firestore.rules`, `firebase.json`, `.firebaserc` | Security rules (deployed to both databases), Hosting config with the `/b/**` rewrite |
+| `firestore.rules`, `firebase.json`, `.firebaserc` | Security rules (deployed to both databases): access by verified, lowercased email; members read and edit, only the owner changes members or deletes; an ownerless board can be claimed. Hosting config with the `/b/**` rewrite |
 | `tests/` | Playwright Test specs and helpers; `package.json` for test tooling only |
 | `tests/fixtures/roadmap.json` | 32 roadmap cards with 10 custom properties, in the app's import format; test data |
 | `docs/` | Plans, notes and specs (`docs/dietpowers/` holds dietpowers specs and plans) |
 
-SortableJS and MicroModal load from a CDN with `defer`.
+SortableJS loads from a CDN with `defer`.
 
 ### Data model
 
-- `schema`: property definitions `{ id, name, type, visible, order, options, optionColors, columnOrder }`. The first is the built-in Title property (`isTitle: true`).
+- Board document `boards/{id}`: `version`, `createdAt`, `name`, `ownerEmail`, `memberEmails` (lowercased, always including the owner) and `properties`; cards live in the `boards/{id}/cards` subcollection. A board without `ownerEmail` predates sign-in: the first signed-in person to open it is asked to claim it and, on accepting, becomes its sole owner and member. Anyone holding an old link can do this; the spec accepts that risk.
+- `schema`: the in-memory array of property definitions `{ id, name, type, visible, order, options, optionColors, columnOrder }`, built from `boards/{id}.properties` (a map keyed by id) and sorted by `order`. `visible` is not stored on the board: it comes from the person's hidden list in `kanban_view_<boardId>`. The first is the built-in Title property (`isTitle: true`).
 - `records`: cards `{ id, title, description, values: { [propertyId]: value }, position }`. Empty values are `null`.
 - `viewState`: `{ groupBy: propertyId }`.
 - Property types: `text`, `number`, `select`, `multi-select` (array value), `date` (`YYYY-MM-DD` string), `checkbox` (boolean).
-- localStorage keys: `kanban_schema`, `kanban_records`, `kanban_view`, `kanban_theme`.
+- localStorage keys: `kanban_view_<boardId>` (grouping and hidden properties, per person), `kanban_theme`. `kanban_schema`, `kanban_records` and `kanban_view` hold pre-Firestore boards, offered for download (`LEGACY_KEYS`).
 - Column keys on the board are strings. Convert them back to typed values with `columnKeyToValue`.
 
 ## Running and verifying
@@ -41,7 +44,7 @@ SortableJS and MicroModal load from a CDN with `defer`.
 - Tests: `npm --prefix tests install` once, then `npm --prefix tests test` (starts the Hosting emulator if it is not running). Tests create boards in `shoe-test` through the Firebase Admin SDK and delete them afterwards.
 - Tests read the service-account key from `.secrets/service-account.json` (gitignored), or from `GOOGLE_APPLICATION_CREDENTIALS` if set. Test users are the fixed `USERS` emails in `tests/helpers.js`, kept in the real `shoe-slowernet` Auth project and reused across runs.
 - Test a change by running it in the browser (Playwright), never by reading the code alone. Report what you observed: screenshots, console output, stored values. Say plainly what you did not check.
-- The Playwright browser window may be the one the user is looking at. Its localStorage holds their board. Ask before importing, deleting or resetting data in it.
+- The Playwright browser window may be the one the user is looking at, signed in to their own Google account. Ask before creating, importing into, deleting or resetting boards in it.
 - For test data, import `tests/fixtures/roadmap.json` through the app (`app.loadFromFile`) so it goes through validation and normalization.
 
 ## Priority when instructions conflict
@@ -97,7 +100,7 @@ SortableJS and MicroModal load from a CDN with `defer`.
 Before finishing a change, check that it matches the existing patterns:
 
 - DOM: build elements with `el()` and look them up with `qs`/`qsa`. Put user text in with `text:` or `textContent`, never `innerHTML`
-- Data: read through `getProperty`/`getRecord`, write through `setRecordPropertyValue`/`updateRecord`/`updateProperty`, which save to storage
+- Data: read through `getProperty`/`getRecord`. Write cards through `setRecordPropertyValue`/`updateRecord`/`deleteRecord`, and properties through `saveProperty` or `store.updateBoard` with `properties.<id>` paths (stored shape from `toStoredProperty`). All writes go to Firestore through `write()`, which refuses while offline; the screen updates from the snapshot that follows
 - After schema changes, call `updateGroupByDropdown()` and re-render the board
 - Use `isSelectType(type)` rather than comparing to `'select'` and `'multi-select'` separately
 - Colors and spacing: use the CSS variables, so dark mode works
