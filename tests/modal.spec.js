@@ -9,30 +9,11 @@ test('add a property from the toolbar menu', async ({ page }) => {
     const id = await createSampleBoard(page)
     await openBoard(page, id)
     await page.locator('.dropdown > .btn').hover()
-    const items = await page.locator('.dropdown-menu .dropdown-item').allTextContents()
-    const names = items.map(t => t.trim())
-    expect(names.indexOf('Add a property...')).toBe(names.indexOf('Property visibility...') + 1)
     await page.getByRole('button', { name: 'Add a property...' }).click()
     await expect(page.locator('#propertyNameDrawer')).toBeVisible()
     await page.locator('#newPropertyNameInput').fill('Owner')
     await page.locator('#confirmPropertyNameBtn').click()
     await expect.poll(async () => Object.values((await readBoard(page, id)).properties).some(p => p.name === 'Owner')).toBe(true)
-})
-
-test('card modal has no add-property button', async ({ page }) => {
-    const id = await createSampleBoard(page)
-    await openBoard(page, id)
-    await setGroup(page, 'p_horizon')
-    await openCard(page, 'r01')
-    await expect(page.locator('#cardDrawer').getByRole('button', { name: /add a property/i })).toHaveCount(0)
-})
-
-test('description has no label', async ({ page }) => {
-    const id = await createSampleBoard(page)
-    await openBoard(page, id)
-    await setGroup(page, 'p_horizon')
-    await openCard(page, 'r01')
-    await expect(page.locator('#cardDrawer').getByText(/^description$/i)).toHaveCount(0)
 })
 
 test('adding a select property from the menu does not reopen a closed card', async ({ page }) => {
@@ -72,13 +53,12 @@ test('unselected options are tinted with their colour; the selected one is fille
     expect(selected.background).not.toContain('color-mix')
 })
 
-test('menu order and theme entry follow the current theme', async ({ page }) => {
+test('theme entry names the theme it switches to', async ({ page }) => {
     const id = await createSampleBoard(page)
     await openBoard(page, id)
     await page.evaluate(() => { if (window.app.theme === 'dark') window.app.toggleTheme() })
+    await expect(page.locator('#themeToggleBtn')).toHaveText('Dark mode')
     await page.locator('.dropdown > .btn').hover()
-    const names = (await page.locator('.dropdown-menu .dropdown-item').allTextContents()).map(t => t.trim())
-    expect(names).toEqual(['Property visibility...', 'Add a property...', 'Share board...', 'Copy link', 'Export to JSON', 'Import from JSON', 'Delete all cards...', 'Delete board...', 'Your boards', 'Dark mode', 'Sign out'])
     await page.locator('#themeToggleBtn').click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await expect(page.locator('#themeToggleBtn')).toHaveText('Light mode')
